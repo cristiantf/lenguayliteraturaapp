@@ -139,7 +139,7 @@
 
 .portal-hub-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 2rem;
 }
 
@@ -257,7 +257,7 @@
 
 .pedagogy-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 1.75rem;
 }
 
@@ -286,6 +286,11 @@
   color: var(--text-muted);
 }
 
+/* Permite que las columnas del hero se encojan por debajo de su contenido */
+.hero-grid > * {
+  min-width: 0;
+}
+
 @media (max-width: 992px) {
   .hero-grid {
     grid-template-columns: 1fr;
@@ -299,5 +304,11 @@
   }
   .portal-hub-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero-title {
+    font-size: 2rem;
   }
 }

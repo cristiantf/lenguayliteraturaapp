@@ -3,6 +3,8 @@
  * Endpoint: GET /api/notifications/count.php
  * Cuenta notificaciones no leídas.
  */
+// Sondeo automático cada 30 s: no cuenta como actividad del usuario
+define('AUTH_PASSIVE', true);
 require_once __DIR__ . '/../config/session.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {

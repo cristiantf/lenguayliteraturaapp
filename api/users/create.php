@@ -19,6 +19,10 @@ $email    = trim(strtolower($data['email']));
 $password = $data['password'];
 $rol      = $data['rol'];
 
+if ($nombre === '' || $apellido === '') {
+    jsonResponse(['success' => false, 'error' => 'Nombre y apellido son obligatorios.'], 400);
+}
+
 // Validar rol
 if (!in_array($rol, ['admin', 'docente', 'estudiante'])) {
     jsonResponse(['success' => false, 'error' => 'Rol inválido. Debe ser: admin, docente o estudiante.'], 400);
@@ -56,7 +60,7 @@ $stmt->execute([
     ':rol'      => $rol
 ]);
 
-$newId = $db->lastInsertId();
+$newId = (int) $db->lastInsertId();
 auditLog('create_user', 'users', $newId, null, ['nombre' => $nombre, 'email' => $email, 'rol' => $rol]);
 
 jsonResponse([

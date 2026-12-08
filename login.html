@@ -25,8 +25,11 @@
                 <p>U.E.F. San Lorenzo — Plataforma Educativa</p>
             </div>
 
+            <!-- Aviso (sesión expirada, etc.) -->
+            <div class="login-notice" id="login-notice" role="status"></div>
+
             <!-- Mensaje de error -->
-            <div class="login-error" id="login-error">
+            <div class="login-error" id="login-error" role="alert">
                 <span>⚠️</span>
                 <span id="login-error-text">Error de autenticación</span>
             </div>
@@ -48,8 +51,9 @@
                     <div class="input-icon-wrapper">
                         <input type="password" id="login-password" name="password"
                                placeholder="Ingresa tu contraseña"
-                               autocomplete="current-password" required minlength="6">
-                        <span class="field-icon">🔒</span>
+                               autocomplete="current-password" required>
+                        <button type="button" class="toggle-password" id="toggle-password"
+                                aria-label="Mostrar contraseña" aria-pressed="false">👁️</button>
                     </div>
                 </div>
 
@@ -58,25 +62,6 @@
                     <span class="btn-text">🚀 Iniciar Sesión</span>
                 </button>
             </form>
-
-            <!-- Credenciales de Demo -->
-            <div style="margin-top: 1.5rem; padding: 1rem; background: rgba(255,255,255,0.05); border-radius: 10px; border: 1px solid rgba(255,255,255,0.08);">
-                <p style="font-size: 0.75rem; color: rgba(255,255,255,0.4); margin-bottom: 0.5rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">🔑 Credenciales de prueba</p>
-                <div style="display: grid; gap: 0.35rem; font-size: 0.78rem; color: rgba(255,255,255,0.55);">
-                    <button type="button" class="demo-login-btn" data-email="admin@sanlorenzo.edu.ec" data-pass="Admin2026!"
-                        style="background: none; border: none; color: rgba(255,255,255,0.55); text-align: left; cursor: pointer; padding: 0.25rem 0; font-size: 0.78rem; transition: color 0.2s;">
-                        👨‍💼 Admin: admin@sanlorenzo.edu.ec / Admin2026!
-                    </button>
-                    <button type="button" class="demo-login-btn" data-email="maria.gonzalez@sanlorenzo.edu.ec" data-pass="Docente2026!"
-                        style="background: none; border: none; color: rgba(255,255,255,0.55); text-align: left; cursor: pointer; padding: 0.25rem 0; font-size: 0.78rem; transition: color 0.2s;">
-                        👩‍🏫 Docente: maria.gonzalez@sanlorenzo.edu.ec / Docente2026!
-                    </button>
-                    <button type="button" class="demo-login-btn" data-email="carlos.ramirez@sanlorenzo.edu.ec" data-pass="Est2026!"
-                        style="background: none; border: none; color: rgba(255,255,255,0.55); text-align: left; cursor: pointer; padding: 0.25rem 0; font-size: 0.78rem; transition: color 0.2s;">
-                        👨‍🎓 Estudiante: carlos.ramirez@sanlorenzo.edu.ec / Est2026!
-                    </button>
-                </div>
-            </div>
 
             <!-- Footer -->
             <div class="login-footer">
@@ -122,8 +107,8 @@
                 const result = await Auth.login(email, password);
 
                 if (result.success) {
-                    // Redirigir por rol
-                    window.location.href = result.redirect;
+                    // Volver a la página pedida (si es de su rol) o al panel de su rol
+                    window.location.href = Auth.resolveRedirect(result.user, result.redirect);
                 } else {
                     showError(result.error);
                     btnLogin.disabled = false;
@@ -133,14 +118,30 @@
                 }
             });
 
-            // Botones de demo login
-            document.querySelectorAll('.demo-login-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    emailInput.value = btn.getAttribute('data-email');
-                    passInput.value  = btn.getAttribute('data-pass');
-                    emailInput.focus();
-                });
+            // Mostrar / ocultar contraseña
+            const toggleBtn = document.getElementById('toggle-password');
+            toggleBtn.addEventListener('click', () => {
+                const show = passInput.type === 'password';
+                passInput.type = show ? 'text' : 'password';
+                toggleBtn.textContent = show ? '🙈' : '👁️';
+                toggleBtn.setAttribute('aria-pressed', String(show));
+                toggleBtn.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+                passInput.focus();
             });
+
+            // Aviso según el motivo por el que se llegó aquí
+            const urlParams = new URLSearchParams(window.location.search);
+            const notices = {
+                expired: '⏱️ Tu sesión se cerró por inactividad. Vuelve a iniciar sesión para continuar.',
+                revoked: '🔐 Tu sesión ya no es válida (la cuenta o su contraseña cambió). Inicia sesión de nuevo.',
+                salida:  '👋 Cerraste sesión correctamente.'
+            };
+            const notice = notices[urlParams.get('motivo')];
+            if (notice) {
+                const noticeBox = document.getElementById('login-notice');
+                noticeBox.textContent = notice;
+                noticeBox.classList.add('visible');
+            }
 
             function showError(msg) {
                 errorText.textContent = msg;
@@ -151,8 +152,7 @@
             (async () => {
                 const user = await Auth.check();
                 if (user) {
-                    const routes = { admin: '/dashboard/admin/', docente: '/dashboard/docente/', estudiante: '/dashboard/estudiante/' };
-                    window.location.href = routes[user.rol] || '/';
+                    window.location.href = Auth.resolveRedirect(user);
                 }
             })();
         });

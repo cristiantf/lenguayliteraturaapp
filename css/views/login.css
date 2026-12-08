@@ -200,6 +200,51 @@
   to { transform: rotate(360deg); }
 }
 
+/* Botón mostrar / ocultar contraseña */
+.login-field .input-icon-wrapper .toggle-password {
+  position: absolute;
+  right: 0.35rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.75;
+  transition: opacity 0.15s, background 0.15s;
+}
+
+.login-field .input-icon-wrapper .toggle-password:hover,
+.login-field .input-icon-wrapper .toggle-password:focus-visible {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.08);
+  outline: none;
+}
+
+/* Aviso informativo (sesión expirada, sesión cerrada) */
+.login-notice {
+  background: rgba(99, 102, 241, 0.18);
+  border: 1px solid rgba(129, 140, 248, 0.4);
+  color: #c7d2fe;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  margin-bottom: 1rem;
+  display: none;
+}
+
+.login-notice.visible {
+  display: block;
+}
+
 /* Mensaje de error */
 .login-error {
   background: rgba(225, 29, 72, 0.15);
@@ -246,11 +291,28 @@
 
 /* Responsive */
 @media (max-width: 480px) {
-  .login-card {
-    padding: 2rem 1.5rem;
+  .login-page {
+    padding: 1rem;
+    min-height: 100dvh;
+    align-items: flex-start;
+    padding-top: max(1.5rem, 6vh);
+    overflow-y: auto;
   }
-  
+
+  .login-card {
+    padding: 1.75rem 1.25rem;
+  }
+
+  .login-card .logo-section {
+    margin-bottom: 1.5rem;
+  }
+
   .login-card .logo-section h1 {
     font-size: 1.3rem;
+  }
+
+  /* 16px evita el zoom automático de iOS al enfocar */
+  .login-field input {
+    font-size: 16px;
   }
 }

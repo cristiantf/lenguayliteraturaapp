@@ -54,24 +54,36 @@ function initSmoothScroll() {
 }
 
 function initMobileMenu() {
-    const mobileBtn = document.querySelector('.mobile-menu-btn');
     const navLinks = document.querySelector('.nav-links');
+    const actions  = document.querySelector('.header-actions');
+    if (!navLinks) return;
 
-    if (mobileBtn && navLinks) {
-        mobileBtn.addEventListener('click', () => {
-            const isVisible = window.getComputedStyle(navLinks).display === 'flex';
-            navLinks.style.display = isVisible ? 'none' : 'flex';
-            navLinks.style.flexDirection = 'column';
-            navLinks.style.position = 'absolute';
-            navLinks.style.top = '80px';
-            navLinks.style.left = '0';
-            navLinks.style.width = '100%';
-            navLinks.style.background = 'var(--bg-card)';
-            navLinks.style.padding = '1.5rem';
-            navLinks.style.borderBottom = '1px solid var(--border-color)';
-            navLinks.style.boxShadow = 'var(--shadow-md)';
-        });
+    // Las páginas no traen el botón en el HTML: se crea aquí una sola vez
+    let mobileBtn = document.querySelector('.mobile-menu-btn');
+    if (!mobileBtn && actions) {
+        mobileBtn = document.createElement('button');
+        mobileBtn.type = 'button';
+        mobileBtn.className = 'mobile-menu-btn';
+        mobileBtn.textContent = '☰';
+        actions.appendChild(mobileBtn);
     }
+    if (!mobileBtn) return;
+
+    if (!navLinks.id) navLinks.id = 'main-nav-links';
+    mobileBtn.setAttribute('aria-controls', navLinks.id);
+
+    const setOpen = (open) => {
+        navLinks.classList.toggle('nav-open', open);
+        mobileBtn.textContent = open ? '✕' : '☰';
+        mobileBtn.setAttribute('aria-expanded', String(open));
+        mobileBtn.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú');
+    };
+    setOpen(false);
+
+    mobileBtn.addEventListener('click', () => setOpen(!navLinks.classList.contains('nav-open')));
+    navLinks.addEventListener('click', (e) => { if (e.target.closest('a')) setOpen(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
+    window.addEventListener('resize', () => { if (window.innerWidth > 768) setOpen(false); });
 }
 
 // Exportación global y modular

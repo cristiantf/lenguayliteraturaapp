@@ -1,11 +1,11 @@
 <?php
 /**
- * Endpoint: PUT /api/users/update.php
+ * Endpoint: POST|PUT /api/users/update.php
  * Actualiza datos de un usuario. Solo Admin.
  */
 require_once __DIR__ . '/../config/session.php';
 
-if ($_SERVER['REQUEST_METHOD'] !== 'PUT') {
+if (!in_array($_SERVER['REQUEST_METHOD'], ['PUT', 'POST'], true)) {
     jsonResponse(['success' => false, 'error' => 'Método no permitido'], 405);
 }
 
@@ -30,6 +30,22 @@ $apellido = isset($data['apellido']) ? trim($data['apellido']) : $user['apellido
 $email    = isset($data['email'])    ? trim(strtolower($data['email'])) : $user['email'];
 $rol      = isset($data['rol'])      ? $data['rol']            : $user['rol'];
 $activo   = isset($data['activo'])   ? (bool) $data['activo']  : (bool) $user['activo'];
+
+// Validar datos básicos
+if ($nombre === '' || $apellido === '') {
+    jsonResponse(['success' => false, 'error' => 'Nombre y apellido son obligatorios.'], 400);
+}
+if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    jsonResponse(['success' => false, 'error' => 'Formato de correo electrónico inválido.'], 400);
+}
+if (!empty($data['password']) && strlen($data['password']) < 6) {
+    jsonResponse(['success' => false, 'error' => 'La contraseña debe tener al menos 6 caracteres.'], 400);
+}
+
+// Un administrador no puede quitarse su propio rol ni desactivarse (evita quedarse sin acceso)
+if ($userId === (int) $admin['id'] && ($rol !== 'admin' || !$activo)) {
+    jsonResponse(['success' => false, 'error' => 'No puedes quitarte el rol de administrador ni desactivar tu propia cuenta.'], 403);
+}
 
 // Validar rol
 if (!in_array($rol, ['admin', 'docente', 'estudiante'])) {
@@ -56,7 +72,7 @@ $params = [
     ':id'       => $userId
 ];
 
-if (!empty($data['password']) && strlen($data['password']) >= 6) {
+if (!empty($data['password'])) {
     $passwordUpdate = ', password_hash = :hash';
     $params[':hash'] = password_hash($data['password'], PASSWORD_DEFAULT);
 }
@@ -64,6 +80,10 @@ if (!empty($data['password']) && strlen($data['password']) >= 6) {
 $sql = "UPDATE users SET nombre = :nombre, apellido = :apellido, email = :email, rol = :rol, activo = :activo{$passwordUpdate} WHERE id = :id";
 $stmt = $db->prepare($sql);
 $stmt->execute($params);
+
+if (isset($params[':hash']) && $userId === (int) $admin['id']) {
+    $_SESSION['pwd_fp'] = passwordFingerprint($params[':hash']);
+}
 
 auditLog('update_user', 'users', $userId, 
     ['nombre' => $user['nombre'], 'email' => $user['email'], 'rol' => $user['rol']],

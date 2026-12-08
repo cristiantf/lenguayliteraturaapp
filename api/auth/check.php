@@ -9,36 +9,17 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     jsonResponse(['success' => false, 'error' => 'Método no permitido'], 405);
 }
 
-if (empty($_SESSION['user_id'])) {
-    jsonResponse([
-        'success'       => false,
-        'authenticated' => false
-    ]);
-}
+$user = currentUser($reason);
 
-// Verificar que el usuario sigue activo en la BD
-$db   = getDB();
-$stmt = $db->prepare('SELECT id, nombre, apellido, email, rol, activo FROM users WHERE id = :id LIMIT 1');
-$stmt->execute([':id' => $_SESSION['user_id']]);
-$user = $stmt->fetch();
-
-if (!$user || !$user['activo']) {
-    destroyUserSession();
-    jsonResponse([
-        'success'       => false,
-        'authenticated' => false,
-        'error'         => 'Sesión expirada o cuenta desactivada.'
-    ]);
+if (!$user) {
+    $response = ['success' => false, 'authenticated' => false, 'reason' => $reason];
+    if ($reason === 'expired') $response['error'] = 'Tu sesión expiró por inactividad.';
+    if ($reason === 'revoked') $response['error'] = 'Tu sesión ya no es válida.';
+    jsonResponse($response);
 }
 
 jsonResponse([
     'success'       => true,
     'authenticated' => true,
-    'user'          => [
-        'id'       => $user['id'],
-        'nombre'   => $user['nombre'],
-        'apellido' => $user['apellido'],
-        'email'    => $user['email'],
-        'rol'      => $user['rol']
-    ]
+    'user'          => $user
 ]);

@@ -1,11 +1,11 @@
 <?php
 /**
- * Endpoint: DELETE /api/users/delete.php
+ * Endpoint: POST|DELETE /api/users/delete.php
  * Elimina un usuario. Solo Admin.
  */
 require_once __DIR__ . '/../config/session.php';
 
-if ($_SERVER['REQUEST_METHOD'] !== 'DELETE') {
+if (!in_array($_SERVER['REQUEST_METHOD'], ['DELETE', 'POST'], true)) {
     jsonResponse(['success' => false, 'error' => 'Método no permitido'], 405);
 }
 
@@ -16,7 +16,7 @@ validateRequired($data, ['id']);
 $userId = (int) $data['id'];
 
 // No permitir auto-eliminación
-if ($userId === $admin['id']) {
+if ($userId === (int) $admin['id']) {
     jsonResponse(['success' => false, 'error' => 'No puedes eliminar tu propia cuenta de administrador.'], 403);
 }
 

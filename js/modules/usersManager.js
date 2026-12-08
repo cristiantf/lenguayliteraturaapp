@@ -133,7 +133,7 @@ const UsersManager = {
                             ✏️ Editar
                         </button>
                         ${u.rol !== 'admin' ? `
-                            <button class="btn btn-sm btn-outline-danger" onclick="UsersManager.confirmDelete(${u.id}, '${this.escape(u.nombre)}')" title="Eliminar">
+                            <button class="btn btn-sm btn-outline-danger" onclick="UsersManager.confirmDelete(${u.id})" title="Eliminar">
                                 🗑️
                             </button>
                         ` : ''}
@@ -244,7 +244,7 @@ const UsersManager = {
             if (pwdHelp) pwdHelp.textContent = '(Mínimo 6 caracteres)';
         }
 
-        const modal = new bootstrap.Modal(modalElem);
+        const modal = bootstrap.Modal.getOrCreateInstance(modalElem);
         modal.show();
     },
 
@@ -264,6 +264,9 @@ const UsersManager = {
         if (isEdit) payload.id = id;
         if (password) payload.password = password;
 
+        const btnSave = document.getElementById('btn-save-user');
+        if (btnSave) { btnSave.disabled = true; btnSave.textContent = 'Guardando...'; }
+
         try {
             const res = await fetch(url, {
                 method: 'POST',
@@ -274,7 +277,13 @@ const UsersManager = {
             const data = await res.json();
 
             if (data.success) {
-                Toast.show(isEdit ? 'Usuario actualizado exitosamente' : 'Usuario creado exitosamente', 'success');
+                const fullName = `${nombre} ${apellido}`;
+                Toast.show(
+                    isEdit
+                        ? `Los datos de ${fullName} se actualizaron correctamente.`
+                        : `Usuario ${fullName} creado correctamente. Ya puede iniciar sesión con ${email}.`,
+                    'success'
+                );
                 const modalElem = document.getElementById('userModal');
                 const modal = bootstrap.Modal.getInstance(modalElem);
                 if (modal) modal.hide();
@@ -285,10 +294,14 @@ const UsersManager = {
         } catch (err) {
             console.error('Error guardando usuario:', err);
             Toast.show('Error de conexión', 'error');
+        } finally {
+            if (btnSave) { btnSave.disabled = false; btnSave.textContent = 'Guardar Usuario'; }
         }
     },
 
-    async confirmDelete(id, name) {
+    async confirmDelete(id) {
+        const target = this.users.find(u => u.id == id);
+        const name = target ? `${target.nombre} ${target.apellido}` : `#${id}`;
         if (!confirm(`¿Estás seguro de que deseas eliminar al usuario "${name}"? Esta acción no se puede deshacer.`)) {
             return;
         }
@@ -303,7 +316,7 @@ const UsersManager = {
             const data = await res.json();
 
             if (data.success) {
-                Toast.show('Usuario eliminado correctamente', 'success');
+                Toast.show(`El usuario ${name} fue eliminado.`, 'success');
                 await this.loadUsers();
             } else {
                 Toast.show(data.error || 'No se pudo eliminar el usuario', 'error');

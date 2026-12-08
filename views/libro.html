@@ -113,6 +113,19 @@
             align-items: center;
             z-index: 2000;
         }
+        /* ── Móvil ── */
+        .pdf-canvas-wrapper { max-width: 100%; align-self: flex-start; }
+        #pdf-canvas { display: block; max-width: 100%; height: auto; }
+        @media (max-width: 768px) {
+            .reader-header { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+            .reader-title { font-size: 1rem; }
+            .reader-header > div { gap: 8px !important; flex-wrap: wrap; }
+            .pdf-toolbar { flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
+            .pdf-toolbar > .ms-3 { margin-left: 0 !important; }
+            .page-info { font-size: 0.9rem; }
+            #page-input { font-size: 16px; }
+            .reader-container { padding: 8px; }
+        }
     </style>
     <!-- Importar PDF.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
