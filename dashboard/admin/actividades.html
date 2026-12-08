@@ -501,9 +501,14 @@
             },
 
             async confirmDelete(id, titulo) {
-                if (!confirm(`¿Eliminar la actividad "${titulo}"? Esta acción borrará todas las entregas y notas asociadas.`)) {
-                    return;
-                }
+                const confirmed = await ConfirmDialog.ask({
+                    title: '¿Eliminar esta actividad?',
+                    detail: titulo,
+                    message: 'Se borrarán también las entregas y calificaciones asociadas. Esta acción no se puede deshacer.',
+                    confirmText: 'Sí, eliminar',
+                    danger: true
+                });
+                if (!confirmed) return;
 
                 try {
                     const res = await fetch('/api/activities/delete.php', {

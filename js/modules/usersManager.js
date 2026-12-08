@@ -302,9 +302,20 @@ const UsersManager = {
     async confirmDelete(id) {
         const target = this.users.find(u => u.id == id);
         const name = target ? `${target.nombre} ${target.apellido}` : `#${id}`;
-        if (!confirm(`¿Estás seguro de que deseas eliminar al usuario "${name}"? Esta acción no se puede deshacer.`)) {
-            return;
-        }
+        const roleNames = { admin: 'Administrador', docente: 'Docente', estudiante: 'Estudiante' };
+        const consequence = {
+            estudiante: 'Se borrarán también sus entregas y calificaciones.',
+            docente: 'Se borrarán también las actividades que creó, con sus entregas y calificaciones.'
+        }[target && target.rol] || '';
+
+        const confirmed = await ConfirmDialog.ask({
+            title: '¿Eliminar este usuario?',
+            detail: target ? `${name} · ${roleNames[target.rol] || target.rol}` : name,
+            message: `${consequence} Esta acción no se puede deshacer.`.trim(),
+            confirmText: 'Sí, eliminar',
+            danger: true
+        });
+        if (!confirmed) return;
 
         try {
             const res = await fetch(`${this.API_BASE}/delete.php`, {

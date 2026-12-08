@@ -81,9 +81,104 @@ const Toast = {
     info(msg)    { return this.show(msg, 'info'); }
 };
 
+/**
+ * Ventana de confirmación propia (reemplaza al confirm() del navegador).
+ * Uso:
+ *   const ok = await ConfirmDialog.ask({
+ *       title: '¿Eliminar usuario?', message: 'No se puede deshacer.',
+ *       detail: 'Ana Pérez · ana@correo.ec', confirmText: 'Sí, eliminar', danger: true
+ *   });
+ */
+const ConfirmDialog = {
+    ask({ title = '¿Confirmar?', message = '', detail = '', icon = '', confirmText = 'Aceptar',
+          cancelText = 'Cancelar', danger = false } = {}) {
+        return new Promise((resolve) => {
+            const previousFocus = document.activeElement;
+
+            const backdrop = document.createElement('div');
+            backdrop.className = 'confirm-backdrop';
+
+            const box = document.createElement('div');
+            box.className = 'confirm-box' + (danger ? ' confirm-danger' : '');
+            box.setAttribute('role', 'alertdialog');
+            box.setAttribute('aria-modal', 'true');
+            box.setAttribute('aria-labelledby', 'confirm-title');
+            box.setAttribute('aria-describedby', 'confirm-message');
+
+            const iconEl = document.createElement('div');
+            iconEl.className = 'confirm-icon';
+            iconEl.textContent = icon || (danger ? '🗑️' : '❓');
+
+            const titleEl = document.createElement('h2');
+            titleEl.id = 'confirm-title';
+            titleEl.textContent = title;
+
+            box.append(iconEl, titleEl);
+
+            if (detail) {
+                const detailEl = document.createElement('div');
+                detailEl.className = 'confirm-detail';
+                detailEl.textContent = detail;
+                box.appendChild(detailEl);
+            }
+
+            const msgEl = document.createElement('p');
+            msgEl.id = 'confirm-message';
+            msgEl.textContent = message;
+
+            const actions = document.createElement('div');
+            actions.className = 'confirm-actions';
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'confirm-btn confirm-cancel';
+            cancelBtn.textContent = cancelText;
+
+            const okBtn = document.createElement('button');
+            okBtn.type = 'button';
+            okBtn.className = 'confirm-btn confirm-ok';
+            okBtn.textContent = confirmText;
+
+            actions.append(cancelBtn, okBtn);
+            box.append(msgEl, actions);
+            backdrop.appendChild(box);
+            document.body.appendChild(backdrop);
+
+            const finish = (answer) => {
+                document.removeEventListener('keydown', onKey, true);
+                backdrop.classList.add('confirm-leaving');
+                setTimeout(() => backdrop.remove(), 150);
+                if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus();
+                resolve(answer);
+            };
+
+            const onKey = (e) => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    finish(false);
+                } else if (e.key === 'Tab') {
+                    // El foco no sale de la ventana
+                    e.preventDefault();
+                    (document.activeElement === cancelBtn ? okBtn : cancelBtn).focus();
+                }
+            };
+
+            document.addEventListener('keydown', onKey, true);
+            cancelBtn.addEventListener('click', () => finish(false));
+            okBtn.addEventListener('click', () => finish(true));
+            backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) finish(false); });
+
+            // En acciones destructivas el foco empieza en "Cancelar": un Enter accidental no borra nada
+            (danger ? cancelBtn : okBtn).focus();
+        });
+    }
+};
+
 // Exportación global y modular
 if (typeof window !== 'undefined') {
     window.Toast = Toast;
+    window.ConfirmDialog = ConfirmDialog;
     window.showFloatingToast = showFloatingToast;
     window.closeFloatingToast = closeFloatingToast;
 }

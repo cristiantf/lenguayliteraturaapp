@@ -479,7 +479,14 @@ const StudentManager = {
         const answeredCount = Object.keys(this.quizUserAnswers).length;
 
         if (answeredCount < total) {
-            const confirmed = confirm(`Has respondido ${answeredCount} de ${total} preguntas. ¿Deseas enviar el cuestionario ahora de todas formas?`);
+            const pending = total - answeredCount;
+            const confirmed = await ConfirmDialog.ask({
+                icon: '📝',
+                title: pending === 1 ? 'Te falta 1 pregunta por responder' : `Te faltan ${pending} preguntas por responder`,
+                message: `Has respondido ${answeredCount} de ${total}. Puedes volver y completarlas antes de enviar.`,
+                confirmText: 'Enviar de todas formas',
+                cancelText: 'Seguir respondiendo'
+            });
             if (!confirmed) return;
         }
 
