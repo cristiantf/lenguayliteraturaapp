@@ -21,3 +21,6 @@ implementation_plan.md
 # Archivos pesados > 100MB
 *.pdf
 "LENGUA Y LITERATURA 9.pdf"
+
+# Paquetes de despliegue generados
+dist/

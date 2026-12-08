@@ -186,9 +186,12 @@ El script semilla (`sql/seed.sql`) incluye usuarios demostrativos para cada rol:
 
 | Rol | Correo Electrónico | Contraseña | Panel Asignado |
 | :--- | :--- | :--- | :--- |
-| **Administrador** | `admin@demo.com` | `admin123` | [`/dashboard/admin/`](dashboard/admin/) |
-| **Docente** | `docente@demo.com` | `docente123` | [`/dashboard/docente/`](dashboard/docente/) |
-| **Estudiante** | `estudiante@demo.com` | `estudiante123` | [`/dashboard/estudiante/`](dashboard/estudiante/) |
+| **Administrador** | `admin@sanlorenzo.edu.ec` | `Admin2026!` | [`/dashboard/admin/`](dashboard/admin/) |
+| **Docente** | `maria.gonzalez@sanlorenzo.edu.ec` | `Docente2026!` | [`/dashboard/docente/`](dashboard/docente/) |
+| **Estudiante** | `carlos.ramirez@sanlorenzo.edu.ec` (y 4 más) | `Est2026!` | [`/dashboard/estudiante/`](dashboard/estudiante/) |
+
+> [!WARNING]
+> Estas contraseñas son públicas (están en este repositorio). Sirven solo para pruebas locales: **cámbialas antes de publicar el sitio**. Cada usuario puede hacerlo desde *Cambiar contraseña* en el menú de su panel.
 
 Para ingresar a los paneles, haz clic en **"Iniciar Sesión"** en la barra de navegación del portal o accede directamente a [`login.html`](login.html).
 
