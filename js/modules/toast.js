@@ -142,7 +142,9 @@ const ConfirmDialog = {
             actions.append(cancelBtn, okBtn);
             box.append(msgEl, actions);
             backdrop.appendChild(box);
-            document.body.appendChild(backdrop);
+            // Si hay un modal de Bootstrap abierto, la ventana va dentro de él:
+            // así su "trampa de foco" no le quita el teclado a los botones
+            (document.querySelector('.modal.show') || document.body).appendChild(backdrop);
 
             const finish = (answer) => {
                 document.removeEventListener('keydown', onKey, true);

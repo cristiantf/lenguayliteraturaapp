@@ -74,6 +74,9 @@
                     <p style="color:var(--text-muted); font-size:0.9rem; margin:0;">Crea, actualiza y administra las cuentas de la plataforma</p>
                 </div>
                 <div class="topbar-actions">
+                    <button class="btn btn-outline-primary" id="btn-import-students" style="display:flex; align-items:center; gap:0.5rem;">
+                        <span>📥</span> Importar estudiantes
+                    </button>
                     <button class="btn btn-primary" id="btn-new-user" style="display:flex; align-items:center; gap:0.5rem;">
                         <span>➕</span> Nuevo Usuario
                     </button>
@@ -211,6 +214,79 @@
             </div>
         </div>
     </div>
+    <!-- Modal Importar estudiantes desde Excel -->
+    <div class="modal fade" id="importModal" tabindex="-1" aria-labelledby="importModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl">
+            <div class="modal-content" style="background:var(--surface); color:var(--text-color); border:1px solid var(--border-color); border-radius:var(--radius-lg);">
+                <div class="modal-header" style="border-bottom:1px solid var(--border-color);">
+                    <div>
+                        <h5 class="modal-title" id="importModalLabel">📥 Importar estudiantes desde Excel</h5>
+                        <small id="import-anio" style="color:var(--text-muted);"></small>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    <!-- Paso 1: plantilla y archivo -->
+                    <div id="import-step-file">
+                        <ol class="import-steps">
+                            <li>
+                                <strong>Descarga la plantilla</strong> y llena una fila por estudiante: nombres, apellidos, correo y, si quieres, contraseña y paralelo.
+                                <div class="mt-2"><button type="button" class="btn btn-sm btn-outline-success" id="btn-download-template">📗 Descargar plantilla (.xlsx)</button></div>
+                            </li>
+                            <li>
+                                <strong>Sube el archivo</strong> (.xlsx, .xls o .csv).
+                                <label class="import-drop" id="import-drop" for="import-file">
+                                    <span class="import-drop-icon">📄</span>
+                                    <span id="import-drop-text">Arrastra el archivo aquí o haz clic para elegirlo</span>
+                                    <input type="file" id="import-file" accept=".xlsx,.xls,.csv" hidden>
+                                </label>
+                            </li>
+                        </ol>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label anio-label" for="import-paralelo">Paralelo para las filas que no lo indiquen</label>
+                                <select class="form-select anio-input" id="import-paralelo">
+                                    <option value="">— Dejar sin paralelo —</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6 d-flex align-items-end">
+                                <label class="anio-option w-100">
+                                    <input class="form-check-input" type="checkbox" id="import-actualizar" checked>
+                                    <span><strong>Si el estudiante ya existe</strong>, asignarle el paralelo del archivo y reactivar su cuenta.
+                                    <small>Útil al empezar un año nuevo. Su nombre y contraseña no cambian.</small></span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Paso 2: vista previa / resultado -->
+                    <div id="import-step-preview" hidden>
+                        <div class="import-summary" id="import-summary"></div>
+                        <div class="import-filter" role="group" aria-label="Filtrar filas">
+                            <button type="button" class="btn btn-sm btn-primary" data-filter="all">Todas</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-filter="error">Con errores</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-filter="nuevo">Nuevos</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-filter="existente">Existentes</button>
+                        </div>
+                        <div class="table-responsive import-table-wrap">
+                            <table class="table table-sm align-middle mb-0 import-table" style="color:var(--text-color);">
+                                <thead>
+                                    <tr><th>Fila</th><th>Estudiante</th><th>Correo</th><th>Paralelo</th><th>Estado</th></tr>
+                                </thead>
+                                <tbody id="import-rows"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer" style="border-top:1px solid var(--border-color);">
+                    <button type="button" class="btn btn-secondary" id="btn-import-back" hidden>← Elegir otro archivo</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" id="btn-import-cancel">Cancelar</button>
+                    <button type="button" class="btn btn-success" id="btn-import-credentials" hidden>📗 Descargar credenciales</button>
+                    <button type="button" class="btn btn-primary" id="btn-import-confirm" hidden>Importar</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- Bootstrap JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
@@ -221,6 +297,9 @@
     <script src="../../js/modules/dashboardNav.js"></script>
     <script src="../../js/modules/notifications.js"></script>
     <script src="../../js/modules/usersManager.js"></script>
+    <!-- SheetJS: leer y generar archivos de Excel -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="../../js/modules/studentImport.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => {
             Theme.init();
@@ -230,6 +309,7 @@
                 document.getElementById('user-avatar-letter').textContent = (user.nombre || 'A').charAt(0).toUpperCase();
                 Notifications.init();
                 UsersManager.init();
+                StudentImport.init();
 
                 document.getElementById('btn-logout').addEventListener('click', (e) => {
                     e.preventDefault();
