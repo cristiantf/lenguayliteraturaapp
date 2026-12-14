@@ -81,6 +81,23 @@ $sql = "UPDATE users SET nombre = :nombre, apellido = :apellido, email = :email,
 $stmt = $db->prepare($sql);
 $stmt->execute($params);
 
+// Paralelo(s) según el rol final del usuario
+if ($rol === 'estudiante') {
+    if (array_key_exists('paralelo_id', $data)) {
+        $pid = existingParaleloIds([(int) $data['paralelo_id']]);
+        $db->prepare('UPDATE users SET paralelo_id = :p WHERE id = :id')->execute([':p' => $pid[0] ?? null, ':id' => $userId]);
+    }
+} else {
+    $db->prepare('UPDATE users SET paralelo_id = NULL WHERE id = :id')->execute([':id' => $userId]);
+}
+if ($rol === 'docente') {
+    if (array_key_exists('paralelos', $data)) {
+        setDocenteParalelos($userId, existingParaleloIds(normalizeIdList($data['paralelos'])));
+    }
+} elseif ($user['rol'] === 'docente') {
+    setDocenteParalelos($userId, []);   // dejó de ser docente
+}
+
 if (isset($params[':hash']) && $userId === (int) $admin['id']) {
     $_SESSION['pwd_fp'] = passwordFingerprint($params[':hash']);
 }

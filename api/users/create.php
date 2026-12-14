@@ -61,6 +61,17 @@ $stmt->execute([
 ]);
 
 $newId = (int) $db->lastInsertId();
+
+// Paralelo(s): un estudiante pertenece a uno; un docente puede tener varios
+if ($rol === 'estudiante' && !empty($data['paralelo_id'])) {
+    $pid = existingParaleloIds([(int) $data['paralelo_id']]);
+    if ($pid) {
+        $db->prepare('UPDATE users SET paralelo_id = :p WHERE id = :id')->execute([':p' => $pid[0], ':id' => $newId]);
+    }
+} elseif ($rol === 'docente' && !empty($data['paralelos'])) {
+    setDocenteParalelos($newId, existingParaleloIds(normalizeIdList($data['paralelos'])));
+}
+
 auditLog('create_user', 'users', $newId, null, ['nombre' => $nombre, 'email' => $email, 'rol' => $rol]);
 
 jsonResponse([

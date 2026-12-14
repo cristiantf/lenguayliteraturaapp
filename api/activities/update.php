@@ -38,6 +38,9 @@ if ($user['rol'] === 'docente' && $act['docente_id'] != $user['id']) {
     jsonResponse(['success' => false, 'error' => 'No tienes permiso para modificar esta actividad'], 403);
 }
 
+// Paralelos: solo si se envían (las llamadas antiguas sin este campo no los tocan)
+$paralelos = array_key_exists('paralelos', $input) ? validateActivityParalelos($input['paralelos'], $user) : null;
+
 $tipo = !empty($input['tipo']) ? trim($input['tipo']) : null;
 
 if ($tipo) {
@@ -54,6 +57,10 @@ if ($tipo) {
         WHERE id = ?
     ");
     $res = $stmt->execute([$titulo, $descripcion, $nota_maxima, $fecha_limite, $activa, $id]);
+}
+
+if ($paralelos !== null) {
+    setActivityParalelos($id, $paralelos);
 }
 
 // Actualizar preguntas si se proporcionaron

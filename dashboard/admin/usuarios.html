@@ -37,6 +37,9 @@
                 <a href="usuarios.html" class="active">
                     <span class="nav-icon">👥</span> Gestionar Usuarios
                 </a>
+                <a href="paralelos.html">
+                    <span class="nav-icon">🏫</span> Paralelos
+                </a>
 
                 <div class="nav-section-title">Gestión Académica</div>
                 <a href="actividades.html">
@@ -94,15 +97,15 @@
             <!-- Filtros y Búsqueda -->
             <div class="card mb-4" style="padding: 1.25rem; border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--surface);">
                 <div class="row g-3 align-items-center">
-                    <div class="col-md-7">
+                    <div class="col-md-6">
                         <div class="input-group">
                             <span class="input-group-text" style="background:var(--bg-secondary); border-color:var(--border-color); color:var(--text-muted);">🔍</span>
                             <input type="text" id="search-users" class="form-control" placeholder="Buscar por nombre, apellido o correo..." style="background:var(--bg-primary); border-color:var(--border-color); color:var(--text-color);">
                         </div>
                     </div>
-                    <div class="col-md-5">
+                    <div class="col-6 col-md-3">
                         <div class="d-flex align-items-center gap-2">
-                            <label for="filter-role" style="font-size:0.85rem; color:var(--text-muted); white-space:nowrap;">Filtrar por rol:</label>
+                            <label for="filter-role" class="visually-hidden">Filtrar por rol</label>
                             <select id="filter-role" class="form-select" style="background:var(--bg-primary); border-color:var(--border-color); color:var(--text-color);">
                                 <option value="all">Todos los roles</option>
                                 <option value="docente">Docentes</option>
@@ -110,6 +113,13 @@
                                 <option value="admin">Administradores</option>
                             </select>
                         </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label for="filter-paralelo" class="visually-hidden">Filtrar por paralelo</label>
+                        <select id="filter-paralelo" class="form-select" style="background:var(--bg-primary); border-color:var(--border-color); color:var(--text-color);">
+                            <option value="all">Todos los paralelos</option>
+                            <option value="none">Sin paralelo</option>
+                        </select>
                     </div>
                 </div>
             </div>
@@ -123,6 +133,7 @@
                                 <th style="padding:1rem;">ID</th>
                                 <th>Usuario</th>
                                 <th>Rol</th>
+                                <th>Paralelo</th>
                                 <th>Estado</th>
                                 <th>Registrado</th>
                                 <th style="text-align:right; padding-right:1.5rem;">Acciones</th>
@@ -130,7 +141,7 @@
                         </thead>
                         <tbody id="users-table-body">
                             <tr>
-                                <td colspan="6" style="text-align:center; padding:2rem; color:var(--text-muted);">Cargando usuarios...</td>
+                                <td colspan="7" style="text-align:center; padding:2rem; color:var(--text-muted);">Cargando usuarios...</td>
                             </tr>
                         </tbody>
                     </table>
@@ -174,6 +185,18 @@
                             <div class="col-md-6">
                                 <label class="form-label" for="user-password" style="font-size:0.85rem; font-weight:600;">Contraseña <span id="pwd-help" style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;"></span></label>
                                 <input type="password" class="form-control" id="user-password" placeholder="••••••••" minlength="6" style="background:var(--bg-primary); border-color:var(--border-color); color:var(--text-color);">
+                            </div>
+                            <div class="col-12" id="user-paralelo-group">
+                                <label class="form-label" for="user-paralelo" style="font-size:0.85rem; font-weight:600;">Paralelo</label>
+                                <select class="form-select" id="user-paralelo" style="background:var(--bg-primary); border-color:var(--border-color); color:var(--text-color);">
+                                    <option value="">— Sin paralelo —</option>
+                                </select>
+                                <div class="form-text" style="color:var(--text-muted);">El estudiante solo verá las actividades de su paralelo.</div>
+                            </div>
+                            <div class="col-12" id="user-paralelos-group" hidden>
+                                <span class="form-label d-block" style="font-size:0.85rem; font-weight:600;">Paralelos que dicta</span>
+                                <div class="paralelo-checks" id="user-paralelos"></div>
+                                <div class="form-text" style="color:var(--text-muted);">Solo podrá crear actividades para estos paralelos.</div>
                             </div>
                         </div>
                     </div>

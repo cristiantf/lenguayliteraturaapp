@@ -28,6 +28,15 @@ if (!$activity) {
     jsonResponse(['success' => false, 'error' => 'Actividad no encontrada'], 404);
 }
 
+// Un estudiante solo puede abrir actividades activas de su paralelo;
+// un docente, solo las suyas
+if ($user['rol'] === 'estudiante' && (!$activity['activa'] || !activityVisibleToStudent($activityId, (int) $user['id']))) {
+    jsonResponse(['success' => false, 'error' => 'Esta actividad no está disponible para ti.'], 403);
+}
+if ($user['rol'] === 'docente' && (int) $activity['docente_id'] !== (int) $user['id']) {
+    jsonResponse(['success' => false, 'error' => 'No tienes permiso para ver esta actividad.'], 403);
+}
+
 // Obtener la plantilla de preguntas
 $stmtQuiz = $db->prepare('SELECT * FROM quiz_templates WHERE activity_id = :aid');
 $stmtQuiz->execute([':aid' => $activityId]);

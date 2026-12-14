@@ -10,6 +10,7 @@ const ActivitiesManager = {
     submissions: [],
     currentActivityId: null,
     quizQuestions: [],
+    paralelos: [],
 
     // Paginación para Actividades
     actPage: 1,
@@ -20,8 +21,35 @@ const ActivitiesManager = {
     subPageSize: 5,
 
     async init() {
-        await this.loadActivities();
+        await Promise.all([this.loadActivities(), this.loadParalelos()]);
         this.bindEvents();
+    },
+
+    // Paralelos que dicta el docente (para asignar actividades)
+    async loadParalelos() {
+        const box = document.getElementById('act-paralelos');
+        if (!box) return;
+        try {
+            const res = await fetch('/api/paralelos/list.php', { credentials: 'include' });
+            const data = await res.json();
+            this.paralelos = data.success ? (data.paralelos || []) : [];
+        } catch (err) {
+            this.paralelos = [];
+        }
+        box.innerHTML = this.paralelos.length
+            ? this.paralelos.map(p => `
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="act-par-${p.id}" value="${p.id}">
+                    <label class="form-check-label" for="act-par-${p.id}">${this.escape(p.nombre)}
+                        <small style="color:var(--text-muted);">(${p.total_estudiantes} est.)</small></label>
+                </div>`).join('')
+            : '<div class="paralelo-badge paralelo-badge-warn" style="font-size:0.8rem;">No tienes paralelos asignados. Pide al administrador que te asigne uno para poder crear actividades.</div>';
+    },
+
+    paraleloBadges(act) {
+        const list = act.paralelos || [];
+        if (!list.length) return '<div><span class="paralelo-badge paralelo-badge-warn">Sin paralelo: nadie la ve</span></div>';
+        return `<div>${list.map(p => `<span class="paralelo-badge">${this.escape(p.nombre)}</span>`).join('')}</div>`;
     },
 
     bindEvents() {
@@ -117,6 +145,7 @@ const ActivitiesManager = {
                         <div style="font-weight:600; color:var(--text-color); display:flex; align-items:center; flex-wrap:wrap;">
                             ${this.escape(act.titulo)} ${tipoBadge}
                         </div>
+                        ${this.paraleloBadges(act)}
                         <small style="color:var(--text-muted); display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden;">
                             ${this.escape(act.descripcion || 'Sin descripción')}
                         </small>
@@ -257,6 +286,10 @@ const ActivitiesManager = {
             }
 
             document.getElementById('act-activa').checked = act.activa == 1;
+            const actPar = (act.paralelos || []).map(p => p.id);
+            document.querySelectorAll('#act-paralelos input').forEach(cb => {
+                cb.checked = actPar.includes(Number(cb.value));
+            });
 
             // Si es tipo quiz o mixta, intentar recuperar preguntas existentes
             if (act.tipo === 'quiz' || act.tipo === 'mixta') {
@@ -281,6 +314,9 @@ const ActivitiesManager = {
             document.getElementById('act-nota-max').value = 10;
             document.getElementById('act-activa').checked = true;
             if (tipoSelect) tipoSelect.value = 'quiz';
+            // Con un solo paralelo no hay nada que elegir: dejarlo marcado
+            const boxes = document.querySelectorAll('#act-paralelos input');
+            if (boxes.length === 1) boxes[0].checked = true;
         }
 
         this.handleTipoChange();
@@ -482,6 +518,14 @@ const ActivitiesManager = {
             return;
         }
 
+        const paralelos = [...document.querySelectorAll('#act-paralelos input:checked')].map(cb => Number(cb.value));
+        if (!paralelos.length) {
+            Toast.show(this.paralelos.length
+                ? 'Marca al menos un paralelo para la actividad.'
+                : 'No tienes paralelos asignados. Pide al administrador que te asigne uno.', 'warning');
+            return;
+        }
+
         // Si es tipo quiz o mixta, validar preguntas
         if (tipo === 'quiz' || tipo === 'mixta') {
             if (this.quizQuestions.length === 0) {
@@ -513,7 +557,8 @@ const ActivitiesManager = {
             descripcion, 
             nota_maxima, 
             fecha_limite, 
-            activa 
+            activa,
+            paralelos
         };
         if (isEdit) payload.id = id;
         if (tipo === 'quiz' || tipo === 'mixta') {
@@ -530,7 +575,10 @@ const ActivitiesManager = {
             const data = await res.json();
 
             if (data.success) {
-                Toast.show(isEdit ? 'Actividad actualizada' : 'Actividad y Quiz creados con éxito', 'success');
+                const nombres = this.paralelos.filter(p => paralelos.includes(p.id)).map(p => p.nombre).join(', ');
+                Toast.show(isEdit
+                    ? `Actividad actualizada (${nombres}).`
+                    : `Actividad creada para ${nombres}.${activa ? ' Sus estudiantes ya fueron notificados.' : ''}`, 'success');
                 const modalElem = document.getElementById('activityModal');
                 const modal = bootstrap.Modal.getInstance(modalElem);
                 if (modal) modal.hide();
@@ -651,6 +699,7 @@ const ActivitiesManager = {
                     <td>
                         <div style="font-weight:600; color:var(--text-color);">${this.escape(sub.estudiante_nombre)} ${this.escape(sub.estudiante_apellido)}</div>
                         <small style="color:var(--text-muted);">${this.escape(sub.estudiante_email)}</small>
+                        ${sub.paralelo_nombre ? `<div><span class="paralelo-badge">${this.escape(sub.paralelo_nombre)}</span></div>` : ''}
                     </td>
                     <td>
                         <div style="font-weight:500;">${this.escape(sub.actividad_titulo)}</div>

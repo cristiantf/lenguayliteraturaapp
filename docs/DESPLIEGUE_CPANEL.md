@@ -234,6 +234,7 @@ Abre el sitio en el navegador y revisa cada punto:
 - [ ] `views/libro.html` abre el libro PDF.
 - [ ] `login.html` → el administrador entra y llega a `/dashboard/admin/`.
 - [ ] El docente entra y ve sus actividades; el estudiante también.
+- [ ] Admin → **Paralelos** muestra los paralelos con sus estudiantes y docentes; un estudiante solo ve las actividades de su paralelo.
 - [ ] Un estudiante sube un archivo a una actividad y el docente puede descargarlo.
 - [ ] Las siguientes URLs devuelven **403 Prohibido**:
   - `https://lengua.midominio.com/api/config/database.php`
@@ -260,6 +261,18 @@ Abre el sitio en el navegador y revisa cada punto:
 ## 10. Actualizaciones futuras
 
 1. Haz una copia de seguridad antes de actualizar: cPanel → **Backup** (descarga la base de datos y la carpeta del sitio).
-2. Sube solo los archivos que cambiaron. **No sobrescribas** `api/config/database.php`, `api/config/session.php` ni `.htaccess` del servidor con las versiones locales.
-3. **Nunca** vuelvas a importar `seed.sql` en producción: empieza con `TRUNCATE TABLE` sobre usuarios, actividades, entregas y notas, así que **borra todos los datos reales**.
-4. Si hay cambios en la estructura de la base de datos, aplícalos con sentencias `ALTER TABLE` en phpMyAdmin, no reimportando `schema.sql`.
+2. Sube solo los archivos que cambiaron. **No sobrescribas** `api/config/database.php` ni `.htaccess` del servidor con las versiones locales: tienen los datos de tu hosting. (`api/config/session.php` sí se sube: ya no tiene nada propio del servidor.)
+3. **Nunca** vuelvas a importar `seed.sql` en producción: empieza borrando usuarios, actividades, entregas y notas, así que **borra todos los datos reales**.
+4. Si hay cambios en la estructura de la base de datos, aplícalos con el script de migración correspondiente (o sentencias `ALTER TABLE`) en phpMyAdmin, no reimportando `schema.sql`.
+
+### 10.1 Actualización: paralelos
+
+Esta versión agrega paralelos (9no A, 9no B…): cada estudiante pertenece a uno, un docente puede tener varios y cada actividad se asigna a uno o más. **La base de datos del hosting necesita un cambio antes de subir los archivos**, o el panel dará errores.
+
+1. Copia de seguridad (paso 1 de esta sección).
+2. cPanel → **phpMyAdmin** → selecciona la base de datos del sitio → pestaña **Importar** → elige `sql/migracion_paralelos.sql` (en el paquete: `sql-para-phpmyadmin/3_migracion_paralelos.sql`) → conjunto de caracteres *utf-8* → **Importar**.
+   - Crea las tablas nuevas y el paralelo **9no A**, y le asigna todos los estudiantes, docentes y actividades que ya existían. Nadie deja de ver nada.
+   - Se ejecuta **una sola vez**. Si la repites, phpMyAdmin muestra *Duplicate column name 'paralelo_id'* y no cambia nada más.
+3. Sube los archivos actualizados (incluido `api/config/session.php`), sin tocar `database.php` ni `.htaccess`.
+4. Entra como administrador → **Paralelos**: crea los demás paralelos y reparte estudiantes y docentes con los botones de cada tarjeta.
+5. Comprueba con una cuenta de estudiante que ve sus actividades.

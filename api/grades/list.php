@@ -31,6 +31,8 @@ $query = "
         u.nombre AS estudiante_nombre,
         u.apellido AS estudiante_apellido,
         u.email AS estudiante_email,
+        u.paralelo_id,
+        p.nombre AS paralelo_nombre,
         a.titulo AS actividad_titulo,
         a.tipo AS actividad_tipo,
         a.nota_maxima
@@ -38,6 +40,7 @@ $query = "
     INNER JOIN users u ON u.id = s.estudiante_id
     INNER JOIN activities a ON a.id = s.activity_id
     LEFT JOIN grades g ON g.submission_id = s.id
+    LEFT JOIN paralelos p ON p.id = u.paralelo_id
 ";
 
 $params = [];
@@ -46,6 +49,12 @@ $conditions = [];
 if ($user['rol'] === 'docente') {
     $conditions[] = "a.docente_id = ?";
     $params[] = $user['id'];
+}
+
+$paraleloId = isset($_GET['paralelo_id']) ? (int) $_GET['paralelo_id'] : 0;
+if ($paraleloId > 0) {
+    $conditions[] = "u.paralelo_id = ?";
+    $params[] = $paraleloId;
 }
 
 if ($actividadId > 0) {

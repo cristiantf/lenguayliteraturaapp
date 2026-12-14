@@ -21,5 +21,5 @@ if (!$user) {
 jsonResponse([
     'success'       => true,
     'authenticated' => true,
-    'user'          => $user
+    'user'          => $user + userParaleloInfo($user)
 ]);

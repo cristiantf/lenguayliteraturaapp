@@ -11,6 +11,16 @@ CREATE DATABASE IF NOT EXISTS lengua_literatura_9no
 USE lengua_literatura_9no;
 
 -- ===========================================================================
+-- 0. TABLA DE PARALELOS (9no A, 9no B, ...)
+-- ===========================================================================
+CREATE TABLE IF NOT EXISTS paralelos (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    nombre          VARCHAR(50)     NOT NULL UNIQUE,
+    descripcion     VARCHAR(255)    NULL,
+    created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- ===========================================================================
 -- 1. TABLA DE USUARIOS
 -- ===========================================================================
 CREATE TABLE IF NOT EXISTS users (
@@ -20,12 +30,15 @@ CREATE TABLE IF NOT EXISTS users (
     email           VARCHAR(255)    NOT NULL UNIQUE,
     password_hash   VARCHAR(255)    NOT NULL,
     rol             ENUM('admin', 'docente', 'estudiante') NOT NULL DEFAULT 'estudiante',
+    paralelo_id     INT             NULL COMMENT 'Solo estudiantes: su paralelo',
     activo          BOOLEAN         NOT NULL DEFAULT TRUE,
     avatar_url      VARCHAR(500)    NULL,
     created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_users_paralelo FOREIGN KEY (paralelo_id) REFERENCES paralelos(id) ON DELETE SET NULL,
     INDEX idx_rol (rol),
-    INDEX idx_activo (activo)
+    INDEX idx_activo (activo),
+    INDEX idx_paralelo (paralelo_id)
 ) ENGINE=InnoDB;
 
 -- ===========================================================================
@@ -47,6 +60,27 @@ CREATE TABLE IF NOT EXISTS activities (
     INDEX idx_docente (docente_id),
     INDEX idx_activa (activa),
     INDEX idx_fecha_limite (fecha_limite)
+) ENGINE=InnoDB;
+
+-- ===========================================================================
+-- 2b. PARALELOS DE CADA DOCENTE Y DE CADA ACTIVIDAD
+-- ===========================================================================
+CREATE TABLE IF NOT EXISTS docente_paralelos (
+    docente_id      INT             NOT NULL,
+    paralelo_id     INT             NOT NULL,
+    PRIMARY KEY (docente_id, paralelo_id),
+    CONSTRAINT fk_dp_docente  FOREIGN KEY (docente_id)  REFERENCES users(id)     ON DELETE CASCADE,
+    CONSTRAINT fk_dp_paralelo FOREIGN KEY (paralelo_id) REFERENCES paralelos(id) ON DELETE CASCADE,
+    INDEX idx_dp_paralelo (paralelo_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS activity_paralelos (
+    activity_id     INT             NOT NULL,
+    paralelo_id     INT             NOT NULL,
+    PRIMARY KEY (activity_id, paralelo_id),
+    CONSTRAINT fk_ap_activity FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE CASCADE,
+    CONSTRAINT fk_ap_paralelo FOREIGN KEY (paralelo_id) REFERENCES paralelos(id)  ON DELETE CASCADE,
+    INDEX idx_ap_paralelo (paralelo_id)
 ) ENGINE=InnoDB;
 
 -- ===========================================================================

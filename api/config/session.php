@@ -110,6 +110,26 @@ function currentUser(?string &$reason = null): ?array {
 }
 
 /**
+ * Paralelo(s) del usuario para mostrarlos en la interfaz:
+ * estudiante -> ['paralelo' => {id, nombre} | null]; docente -> ['paralelos' => [{id, nombre}...]].
+ */
+function userParaleloInfo(array $user): array {
+    $db = getDB();
+    if ($user['rol'] === 'estudiante') {
+        $stmt = $db->prepare('SELECT p.id, p.nombre FROM users u JOIN paralelos p ON p.id = u.paralelo_id WHERE u.id = :id');
+        $stmt->execute([':id' => $user['id']]);
+        $p = $stmt->fetch();
+        return ['paralelo' => $p ? ['id' => (int) $p['id'], 'nombre' => $p['nombre']] : null];
+    }
+    if ($user['rol'] === 'docente') {
+        $stmt = $db->prepare('SELECT p.id, p.nombre FROM docente_paralelos dp JOIN paralelos p ON p.id = dp.paralelo_id WHERE dp.docente_id = :id ORDER BY p.nombre');
+        $stmt->execute([':id' => $user['id']]);
+        return ['paralelos' => array_map(fn($p) => ['id' => (int) $p['id'], 'nombre' => $p['nombre']], $stmt->fetchAll())];
+    }
+    return [];
+}
+
+/**
  * Verifica que el usuario tenga una sesión activa y vigente.
  * Si no, devuelve un 401 Unauthorized.
  */
@@ -237,6 +257,116 @@ function loginLockRemaining(string $email, ?int $userId): int {
     }
 }
 
+// ─── PARALELOS ──────────────────────────────────────────────────────────────
+
+/**
+ * Convierte lo recibido (arreglo, número o texto "1,2") en una lista de IDs
+ * enteros positivos sin repetir.
+ */
+function normalizeIdList($value): array {
+    if ($value === null || $value === '') return [];
+    if (!is_array($value)) $value = explode(',', (string) $value);
+    $ids = [];
+    foreach ($value as $v) {
+        if (is_array($v)) continue;
+        $n = (int) $v;
+        if ($n > 0) $ids[$n] = $n;
+    }
+    return array_values($ids);
+}
+
+/** IDs de paralelos que existen, de entre los recibidos. */
+function existingParaleloIds(array $ids): array {
+    if (!$ids) return [];
+    $in = implode(',', array_fill(0, count($ids), '?'));
+    $stmt = getDB()->prepare("SELECT id FROM paralelos WHERE id IN ($in)");
+    $stmt->execute($ids);
+    return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/** Paralelo del estudiante (o null si no tiene). */
+function studentParaleloId(int $userId): ?int {
+    $stmt = getDB()->prepare('SELECT paralelo_id FROM users WHERE id = :id');
+    $stmt->execute([':id' => $userId]);
+    $id = $stmt->fetchColumn();
+    return $id ? (int) $id : null;
+}
+
+/** Paralelos que tiene asignados un docente. */
+function docenteParaleloIds(int $userId): array {
+    $stmt = getDB()->prepare('SELECT paralelo_id FROM docente_paralelos WHERE docente_id = :id');
+    $stmt->execute([':id' => $userId]);
+    return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+}
+
+/** Reemplaza los paralelos de un docente. */
+function setDocenteParalelos(int $userId, array $paraleloIds): void {
+    $db = getDB();
+    $db->prepare('DELETE FROM docente_paralelos WHERE docente_id = :id')->execute([':id' => $userId]);
+    $ins = $db->prepare('INSERT INTO docente_paralelos (docente_id, paralelo_id) VALUES (:d, :p)');
+    foreach ($paraleloIds as $pid) {
+        $ins->execute([':d' => $userId, ':p' => $pid]);
+    }
+}
+
+/** Reemplaza los paralelos de una actividad. */
+function setActivityParalelos(int $activityId, array $paraleloIds): void {
+    $db = getDB();
+    $db->prepare('DELETE FROM activity_paralelos WHERE activity_id = :id')->execute([':id' => $activityId]);
+    $ins = $db->prepare('INSERT INTO activity_paralelos (activity_id, paralelo_id) VALUES (:a, :p)');
+    foreach ($paraleloIds as $pid) {
+        $ins->execute([':a' => $activityId, ':p' => $pid]);
+    }
+}
+
+/** ¿La actividad está asignada al paralelo del estudiante? */
+function activityVisibleToStudent(int $activityId, int $studentId): bool {
+    $stmt = getDB()->prepare(
+        'SELECT 1 FROM activity_paralelos ap
+         JOIN users u ON u.paralelo_id = ap.paralelo_id
+         WHERE ap.activity_id = :a AND u.id = :u LIMIT 1'
+    );
+    $stmt->execute([':a' => $activityId, ':u' => $studentId]);
+    return (bool) $stmt->fetchColumn();
+}
+
+/**
+ * Valida los paralelos elegidos para una actividad.
+ * El docente solo puede usar los suyos; el administrador, cualquiera que exista.
+ * Termina la petición con un error si la lista no es válida.
+ */
+function validateActivityParalelos($raw, array $user): array {
+    $ids = normalizeIdList($raw);
+    if (!$ids) {
+        jsonResponse(['success' => false, 'error' => 'Selecciona al menos un paralelo para la actividad.'], 400);
+    }
+    $allowed = $user['rol'] === 'admin' ? existingParaleloIds($ids) : docenteParaleloIds((int) $user['id']);
+    $invalid = array_diff($ids, $allowed);
+    if ($invalid) {
+        jsonResponse(['success' => false, 'error' => $user['rol'] === 'admin'
+            ? 'Alguno de los paralelos seleccionados no existe.'
+            : 'Solo puedes asignar actividades a los paralelos que tienes a cargo.'], 403);
+    }
+    return $ids;
+}
+
+/** Notifica a los estudiantes activos de los paralelos de una actividad. */
+function notifyStudentsOfActivity(int $activityId, string $tipo, string $titulo, string $mensaje, ?string $enlace = null): void {
+    try {
+        $stmt = getDB()->prepare(
+            "SELECT DISTINCT u.id FROM users u
+             JOIN activity_paralelos ap ON ap.paralelo_id = u.paralelo_id
+             WHERE ap.activity_id = :a AND u.rol = 'estudiante' AND u.activo = TRUE"
+        );
+        $stmt->execute([':a' => $activityId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $sid) {
+            createNotification((int) $sid, $tipo, $titulo, $mensaje, $enlace);
+        }
+    } catch (PDOException $e) {
+        error_log('Notify Activity Students Error: ' . $e->getMessage());
+    }
+}
+
 /**
  * Obtiene el cuerpo JSON de la petición.
  */
@@ -309,6 +439,7 @@ function createNotification(int $userId, string $tipo, string $titulo, string $m
 /**
  * Envía notificación a todos los estudiantes activos.
  */
+/** @deprecated Usar notifyStudentsOfActivity() para respetar los paralelos. */
 function notifyAllStudents(string $tipo, string $titulo, string $mensaje, ?string $enlace = null): void {
     try {
         $db = getDB();

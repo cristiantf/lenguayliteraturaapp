@@ -114,6 +114,7 @@ const StudentManager = {
             const data = await res.json();
             if (data.success) {
                 this.activities = data.activities || [];
+                this.noParalelo = Object.prototype.hasOwnProperty.call(data, 'paralelo') && !data.paralelo;
                 this.updateStats();
                 this.renderActivities();
             } else {
@@ -198,6 +199,7 @@ const StudentManager = {
             if (this.currentFilter === 'graded') emptyMsg = 'Aún no tienes actividades calificadas.';
             if (this.currentFilter === 'expired') emptyMsg = '¡Genial! No tienes ninguna actividad con plazo vencido.';
             if (this.searchQuery) emptyMsg = `No se encontraron actividades que coincidan con "${this.escape(this.searchQuery)}".`;
+            if (this.noParalelo) emptyMsg = 'Todavía no estás asignado a un paralelo, por eso no ves actividades. Avísale a tu docente o al administrador.';
 
             container.innerHTML = `
                 <div class="card p-5 text-center" style="border:1px solid var(--border-color); border-radius:var(--radius-lg); background:var(--surface);">

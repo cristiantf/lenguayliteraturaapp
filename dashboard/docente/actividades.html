@@ -150,6 +150,13 @@
                                 <label class="form-label" for="act-fecha-limite" style="font-size:0.85rem; font-weight:600;">Fecha y Hora Límite de Entrega *</label>
                                 <input type="datetime-local" class="form-control" id="act-fecha-limite" required style="background:var(--bg-primary); border-color:var(--border-color); color:var(--text-color);">
                             </div>
+                            <div class="col-12">
+                                <span class="form-label d-block" style="font-size:0.85rem; font-weight:600;">Asignar a los paralelos *</span>
+                                <div class="paralelo-checks" id="act-paralelos" role="group" aria-label="Paralelos de la actividad">
+                                    <small style="color:var(--text-muted);">Cargando paralelos...</small>
+                                </div>
+                                <div class="form-text" style="color:var(--text-muted);">Solo los estudiantes de los paralelos marcados verán esta actividad.</div>
+                            </div>
 
                             <!-- Constructor Dinámico de Quizzes (Opción Múltiple) -->
                             <div id="quiz-builder-container" class="col-12 mt-3">

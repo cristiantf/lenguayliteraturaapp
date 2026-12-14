@@ -152,8 +152,24 @@ const Auth = {
             window.location.href = `/dashboard/${user.rol}/`;
             return null;
         }
-        
+
+        const roleEl = document.getElementById('user-display-role');
+        if (roleEl) roleEl.textContent = this.roleLabel(user);
+
         return user;
+    },
+
+    /**
+     * Rol legible con su(s) paralelo(s): "Estudiante · 9no A", "Docente · 9no A, 9no B".
+     */
+    roleLabel(user) {
+        const roleNames = { admin: 'Administrador', docente: 'Docente', estudiante: 'Estudiante' };
+        let text = roleNames[user.rol] || user.rol;
+        if (user.rol === 'estudiante' && user.paralelo) text += ` · ${user.paralelo.nombre}`;
+        if (user.rol === 'docente' && Array.isArray(user.paralelos) && user.paralelos.length) {
+            text += ` · ${user.paralelos.map(p => p.nombre).join(', ')}`;
+        }
+        return text;
     },
 
     /**
@@ -165,10 +181,7 @@ const Auth = {
         const avatarEl = document.getElementById('user-avatar-letter');
         
         if (nameEl) nameEl.textContent = `${user.nombre} ${user.apellido}`;
-        if (roleEl) {
-            const roleNames = { admin: 'Administrador', docente: 'Docente', estudiante: 'Estudiante' };
-            roleEl.textContent = roleNames[user.rol] || user.rol;
-        }
+        if (roleEl) roleEl.textContent = this.roleLabel(user);
         if (avatarEl) avatarEl.textContent = user.nombre.charAt(0).toUpperCase();
         
         // Botón de logout

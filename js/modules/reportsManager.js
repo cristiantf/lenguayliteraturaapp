@@ -22,6 +22,7 @@ const ReportsManager = {
     filters: {
         search: '',
         activityId: 'all',
+        paraleloId: 'all',
         activityType: 'all',
         status: 'all',
         performance: 'all',
@@ -34,7 +35,8 @@ const ReportsManager = {
         this.bindEvents();
         await Promise.all([
             this.loadActivities(),
-            this.loadSubmissions()
+            this.loadSubmissions(),
+            this.loadParalelos()
         ]);
     },
 
@@ -53,6 +55,15 @@ const ReportsManager = {
         if (actSelect) {
             actSelect.addEventListener('change', (e) => {
                 this.filters.activityId = e.target.value;
+                this.applyFilters();
+            });
+        }
+
+        // Filtro por Paralelo
+        const parSelect = document.getElementById('report-filter-paralelo');
+        if (parSelect) {
+            parSelect.addEventListener('change', (e) => {
+                this.filters.paraleloId = e.target.value;
                 this.applyFilters();
             });
         }
@@ -148,6 +159,7 @@ const ReportsManager = {
                         'ID Entrega': s.id,
                         'Estudiante': `${s.estudiante_nombre} ${s.estudiante_apellido}`,
                         'Correo Institucional': s.estudiante_email,
+                        'Paralelo': s.paralelo_nombre || 'Sin paralelo',
                         'Actividad': s.actividad_titulo,
                         'Tipo': (s.actividad_tipo || 'archivo').toUpperCase(),
                         'Fecha de Entrega': s.entregado_en || 'N/A',
@@ -177,6 +189,21 @@ const ReportsManager = {
             }
         } catch (err) {
             console.warn('Advertencia al cargar actividades para filtros:', err);
+        }
+    },
+
+    async loadParalelos() {
+        const select = document.getElementById('report-filter-paralelo');
+        if (!select) return;
+        try {
+            const res = await fetch('/api/paralelos/list.php', { credentials: 'include' });
+            const data = await res.json();
+            const list = data.success ? (data.paralelos || []) : [];
+            select.innerHTML = '<option value="all">Todos los paralelos</option>' +
+                list.map(p => `<option value="${p.id}">${this.escape(p.nombre)}</option>`).join('') +
+                '<option value="none">Sin paralelo</option>';
+        } catch (err) {
+            console.warn('No se pudieron cargar los paralelos:', err);
         }
     },
 
@@ -359,6 +386,15 @@ const ReportsManager = {
                 }
             }
 
+            // Filtro por Paralelo del estudiante
+            if (this.filters.paraleloId !== 'all') {
+                if (this.filters.paraleloId === 'none') {
+                    if (sub.paralelo_id) return false;
+                } else if (String(sub.paralelo_id) !== String(this.filters.paraleloId)) {
+                    return false;
+                }
+            }
+
             // Filtro por Tipo de Actividad
             if (this.filters.activityType !== 'all') {
                 const actTipo = sub.actividad_tipo || 'archivo';
@@ -468,6 +504,7 @@ const ReportsManager = {
         this.filters = {
             search: '',
             activityId: 'all',
+            paraleloId: 'all',
             activityType: 'all',
             status: 'all',
             performance: 'all',
@@ -480,6 +517,9 @@ const ReportsManager = {
 
         const actEl = document.getElementById('report-filter-activity');
         if (actEl) actEl.value = 'all';
+
+        const parEl = document.getElementById('report-filter-paralelo');
+        if (parEl) parEl.value = 'all';
 
         const typeEl = document.getElementById('report-filter-type');
         if (typeEl) typeEl.value = 'all';
@@ -792,6 +832,7 @@ const ReportsManager = {
                 'ID Entrega': s.id,
                 'Estudiante': `${s.estudiante_nombre} ${s.estudiante_apellido}`,
                 'Correo Institucional': s.estudiante_email,
+                        'Paralelo': s.paralelo_nombre || 'Sin paralelo',
                 'Actividad': s.actividad_titulo,
                 'Tipo': (s.actividad_tipo || 'archivo').toUpperCase(),
                 'Fecha de Entrega': s.entregado_en || 'N/A',

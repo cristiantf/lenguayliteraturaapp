@@ -38,7 +38,8 @@ auditLog('toggle_activity', 'activities', $activityId, ['activa' => $activity['a
 
 // Notificar a estudiantes cuando se activa
 if ($newState) {
-    notifyAllStudents(
+    notifyStudentsOfActivity(
+        $activityId,
         'nueva_actividad',
         'Nueva actividad disponible',
         "{$user['nombre']} {$user['apellido']} ha activado la actividad \"{$activity['titulo']}\". Fecha límite: " . date('d/m/Y H:i', strtotime($activity['fecha_limite'])),

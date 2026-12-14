@@ -31,8 +31,15 @@ if ($destinatarios === 'docente') {
     $query .= " AND rol = 'estudiante'";
 }
 
+// Opcional: solo un paralelo (sus estudiantes y/o sus docentes)
+$paraleloId = (int) ($input['paralelo_id'] ?? 0);
+if ($paraleloId > 0) {
+    $query .= " AND (paralelo_id = ? OR id IN (SELECT docente_id FROM docente_paralelos WHERE paralelo_id = ?))";
+    $params = [$paraleloId, $paraleloId];
+}
+
 $stmt = $db->prepare($query);
-$stmt->execute();
+$stmt->execute($params);
 $targetUsers = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
 if (empty($targetUsers)) {
@@ -55,6 +62,7 @@ foreach ($targetUsers as $targetId) {
 // Registrar en auditoría
 auditLog('emitir_comunicado', 'notifications', null, [
     'destinatarios' => $destinatarios,
+    'paralelo_id'   => $paraleloId ?: null,
     'total_enviadas' => $count,
     'titulo' => $titulo
 ]);

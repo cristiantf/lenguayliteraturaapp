@@ -5,17 +5,34 @@
 
 USE lengua_literatura_9no;
 
--- Limpieza previa segura para re-ejecución
-SET FOREIGN_KEY_CHECKS = 0;
-TRUNCATE TABLE audit_log;
-TRUNCATE TABLE notifications;
-TRUNCATE TABLE grades;
-TRUNCATE TABLE submissions;
-TRUNCATE TABLE activity_files;
-TRUNCATE TABLE quiz_templates;
-TRUNCATE TABLE activities;
-TRUNCATE TABLE users;
-SET FOREIGN_KEY_CHECKS = 1;
+-- Limpieza previa (orden hijo -> padre; funciona aunque el hosting ignore FOREIGN_KEY_CHECKS)
+DELETE FROM audit_log;
+DELETE FROM notifications;
+DELETE FROM grades;
+DELETE FROM submissions;
+DELETE FROM activity_files;
+DELETE FROM quiz_templates;
+DELETE FROM activity_paralelos;
+DELETE FROM docente_paralelos;
+DELETE FROM activities;
+DELETE FROM users;
+DELETE FROM paralelos;
+ALTER TABLE audit_log AUTO_INCREMENT = 1;
+ALTER TABLE notifications AUTO_INCREMENT = 1;
+ALTER TABLE grades AUTO_INCREMENT = 1;
+ALTER TABLE submissions AUTO_INCREMENT = 1;
+ALTER TABLE activity_files AUTO_INCREMENT = 1;
+ALTER TABLE quiz_templates AUTO_INCREMENT = 1;
+ALTER TABLE activities AUTO_INCREMENT = 1;
+ALTER TABLE users AUTO_INCREMENT = 1;
+ALTER TABLE paralelos AUTO_INCREMENT = 1;
+
+-- ===========================================================================
+-- 0. PARALELOS
+-- ===========================================================================
+INSERT INTO paralelos (id, nombre, descripcion) VALUES
+(1, '9no A', 'Jornada matutina'),
+(2, '9no B', 'Jornada matutina');
 
 -- ===========================================================================
 -- 1. USUARIOS (1 Admin, 1 Docente, 5 Estudiantes)
@@ -46,6 +63,11 @@ INSERT INTO users (id, nombre, apellido, email, password_hash, rol, activo) VALU
 (7, 'Diego', 'Paredes Villacís', 'diego.paredes@sanlorenzo.edu.ec',
  '$2y$10$U3OQMmjWCDSjOtFX3ueC2eG6Po8OfchQFC3RlkJw4Tcf6030h7J.S', 'estudiante', TRUE);
 
+-- Paralelo de cada estudiante y paralelos de la docente
+UPDATE users SET paralelo_id = 1 WHERE id IN (3, 4, 5);
+UPDATE users SET paralelo_id = 2 WHERE id IN (6, 7);
+INSERT INTO docente_paralelos (docente_id, paralelo_id) VALUES (2, 1), (2, 2);
+
 -- ===========================================================================
 -- 2. ACTIVIDADES (6 actividades para demostrar paginación y estados)
 -- ===========================================================================
@@ -73,6 +95,10 @@ INSERT INTO activities (id, docente_id, titulo, descripcion, tipo, fecha_inicio,
 (6, 2, 'Glosario de Términos Lingüísticos y Literarios',
  'Elabora un glosario con 15 términos clave estudiados en el primer trimestre, incluyendo definición propia y un ejemplo contextualizado.',
  'archivo', NOW(), DATE_ADD(NOW(), INTERVAL 20 DAY), 10.00, TRUE);
+
+-- Todas las actividades de ejemplo están asignadas a ambos paralelos
+INSERT INTO activity_paralelos (activity_id, paralelo_id)
+SELECT a.id, p.id FROM activities a CROSS JOIN paralelos p;
 
 -- ===========================================================================
 -- 3. PLANTILLA QUIZ PARA ACTIVIDAD 2

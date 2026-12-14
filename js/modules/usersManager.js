@@ -7,13 +7,70 @@ const UsersManager = {
     API_BASE: '/api/users',
     users: [],
     currentFilter: 'all',
+    paraleloFilter: 'all',
+    paralelos: [],
     searchQuery: '',
     currentPage: 1,
     pageSize: 5,
 
     async init() {
-        await this.loadUsers();
+        await Promise.all([this.loadUsers(), this.loadParalelos()]);
         this.bindEvents();
+    },
+
+    async loadParalelos() {
+        try {
+            const res = await fetch('/api/paralelos/list.php', { credentials: 'include' });
+            const data = await res.json();
+            this.paralelos = data.success ? (data.paralelos || []) : [];
+        } catch (err) {
+            this.paralelos = [];
+        }
+        const filter = document.getElementById('filter-paralelo');
+        if (filter) {
+            filter.innerHTML = '<option value="all">Todos los paralelos</option><option value="none">Sin paralelo</option>' +
+                this.paralelos.map(p => `<option value="${p.id}">${this.escape(p.nombre)}</option>`).join('');
+            filter.value = this.paraleloFilter;
+        }
+        const select = document.getElementById('user-paralelo');
+        if (select) {
+            select.innerHTML = '<option value="">— Sin paralelo —</option>' +
+                this.paralelos.map(p => `<option value="${p.id}">${this.escape(p.nombre)}</option>`).join('');
+        }
+        const checks = document.getElementById('user-paralelos');
+        if (checks) {
+            checks.innerHTML = this.paralelos.length
+                ? this.paralelos.map(p => `
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="user-par-${p.id}" value="${p.id}">
+                        <label class="form-check-label" for="user-par-${p.id}">${this.escape(p.nombre)}</label>
+                    </div>`).join('')
+                : '<small style="color:var(--text-muted);">Aún no hay paralelos. Créalos en la sección Paralelos.</small>';
+        }
+        if (this.users.length) this.renderUsers();
+    },
+
+    // Muestra el selector de paralelo según el rol elegido
+    syncParaleloFields() {
+        const rol = document.getElementById('user-rol').value;
+        document.getElementById('user-paralelo-group').hidden = rol !== 'estudiante';
+        document.getElementById('user-paralelos-group').hidden = rol !== 'docente';
+    },
+
+    paraleloCell(u) {
+        if (u.rol === 'estudiante') {
+            return u.paralelo_id
+                ? `<span class="paralelo-badge">${this.escape(u.paralelo_nombre)}</span>`
+                : '<span class="paralelo-badge paralelo-badge-warn">Sin paralelo</span>';
+        }
+        if (u.rol === 'docente') {
+            const names = (u.docente_paralelos || [])
+                .map(id => this.paralelos.find(p => p.id === id)?.nombre).filter(Boolean);
+            return names.length
+                ? names.map(n => `<span class="paralelo-badge">${this.escape(n)}</span>`).join('')
+                : '<span class="paralelo-badge paralelo-badge-warn">Ninguno</span>';
+        }
+        return '<span style="color:var(--text-muted);">—</span>';
     },
 
     bindEvents() {
@@ -37,6 +94,18 @@ const UsersManager = {
             });
         }
 
+        // Filtro por paralelo
+        const paraleloFilter = document.getElementById('filter-paralelo');
+        if (paraleloFilter) {
+            paraleloFilter.addEventListener('change', (e) => {
+                this.paraleloFilter = e.target.value;
+                this.currentPage = 1;
+                this.renderUsers();
+            });
+        }
+
+        document.getElementById('user-rol')?.addEventListener('change', () => this.syncParaleloFields());
+
         // Formulario modal de usuario
         const userForm = document.getElementById('user-form');
         if (userForm) {
@@ -53,7 +122,7 @@ const UsersManager = {
     async loadUsers() {
         const tableBody = document.getElementById('users-table-body');
         if (tableBody) {
-            tableBody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:2rem; color:var(--text-muted);">Cargando usuarios...</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:2rem; color:var(--text-muted);">Cargando usuarios...</td></tr>`;
         }
 
         try {
@@ -82,7 +151,15 @@ const UsersManager = {
             const matchSearch = !this.searchQuery || 
                                 fullName.includes(this.searchQuery) || 
                                 (u.email && u.email.toLowerCase().includes(this.searchQuery));
-            return matchRole && matchSearch;
+            let matchParalelo = true;
+            if (this.paraleloFilter === 'none') {
+                matchParalelo = (u.rol === 'estudiante' && !u.paralelo_id) ||
+                                (u.rol === 'docente' && !(u.docente_paralelos || []).length);
+            } else if (this.paraleloFilter !== 'all') {
+                const pid = Number(this.paraleloFilter);
+                matchParalelo = u.paralelo_id === pid || (u.docente_paralelos || []).includes(pid);
+            }
+            return matchRole && matchSearch && matchParalelo;
         });
 
         const totalItems = filtered.length;
@@ -93,7 +170,7 @@ const UsersManager = {
         const pageItems = filtered.slice(startIndex, startIndex + this.pageSize);
 
         if (pageItems.length === 0) {
-            tableBody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding:2rem; color:var(--text-muted);">No se encontraron usuarios</td></tr>`;
+            tableBody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:2rem; color:var(--text-muted);">No se encontraron usuarios</td></tr>`;
             this.renderPagination(0, 1);
             return;
         }
@@ -119,6 +196,7 @@ const UsersManager = {
                     </div>
                 </td>
                 <td>${roleBadges[u.rol] || u.rol}</td>
+                <td>${this.paraleloCell(u)}</td>
                 <td>
                     <span class="badge ${u.activo ? 'badge-success' : 'badge-warning'}" style="background:${u.activo ? '#dcfce7; color:#15803d' : '#fee2e2; color:#b91c1c'}; font-size:0.75rem;">
                         ${u.activo ? 'Activo' : 'Inactivo'}
@@ -236,14 +314,23 @@ const UsersManager = {
             document.getElementById('user-rol').value = user.rol || 'estudiante';
             document.getElementById('user-password').value = '';
             document.getElementById('user-password').required = false;
+            document.getElementById('user-paralelo').value = user.paralelo_id || '';
+            document.querySelectorAll('#user-paralelos input').forEach(cb => {
+                cb.checked = (user.docente_paralelos || []).includes(Number(cb.value));
+            });
             if (pwdHelp) pwdHelp.textContent = '(Dejar en blanco para mantener la contraseña actual)';
         } else {
             title.textContent = 'Crear Nuevo Usuario';
             idInput.value = '';
             document.getElementById('user-password').required = true;
+            // Si se filtra por un paralelo, proponerlo para el nuevo estudiante
+            const pid = Number(this.paraleloFilter);
+            if (pid) document.getElementById('user-paralelo').value = pid;
+            else if (this.paralelos.length === 1) document.getElementById('user-paralelo').value = this.paralelos[0].id;
             if (pwdHelp) pwdHelp.textContent = '(Mínimo 6 caracteres)';
         }
 
+        this.syncParaleloFields();
         const modal = bootstrap.Modal.getOrCreateInstance(modalElem);
         modal.show();
     },
@@ -263,6 +350,12 @@ const UsersManager = {
         const payload = { nombre, apellido, email, rol };
         if (isEdit) payload.id = id;
         if (password) payload.password = password;
+        if (rol === 'estudiante') {
+            const pid = document.getElementById('user-paralelo').value;
+            payload.paralelo_id = pid ? Number(pid) : null;
+        } else if (rol === 'docente') {
+            payload.paralelos = [...document.querySelectorAll('#user-paralelos input:checked')].map(cb => Number(cb.value));
+        }
 
         const btnSave = document.getElementById('btn-save-user');
         if (btnSave) { btnSave.disabled = true; btnSave.textContent = 'Guardando...'; }
@@ -284,6 +377,9 @@ const UsersManager = {
                         : `Usuario ${fullName} creado correctamente. Ya puede iniciar sesión con ${email}.`,
                     'success'
                 );
+                if (rol === 'estudiante' && !payload.paralelo_id && this.paralelos.length) {
+                    Toast.show(`${fullName} no tiene paralelo: no verá actividades hasta que le asignes uno.`, 'warning');
+                }
                 const modalElem = document.getElementById('userModal');
                 const modal = bootstrap.Modal.getInstance(modalElem);
                 if (modal) modal.hide();

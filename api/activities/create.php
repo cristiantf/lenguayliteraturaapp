@@ -11,6 +11,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 $user = requireRole('docente');
 $data = getJsonBody();
+// El formulario del docente no pide fecha de inicio: si no llega, la actividad empieza ahora.
+if (empty($data['fecha_inicio'])) {
+    $data['fecha_inicio'] = date('Y-m-d H:i:s');
+}
 validateRequired($data, ['titulo', 'tipo', 'fecha_inicio', 'fecha_limite']);
 
 $titulo       = trim($data['titulo']);
@@ -34,6 +38,8 @@ if ($notaMaxima <= 0 || $notaMaxima > 100) {
     jsonResponse(['success' => false, 'error' => 'La nota máxima debe estar entre 0.01 y 100.'], 400);
 }
 
+$paralelos = validateActivityParalelos($data['paralelos'] ?? null, $user);
+
 $db   = getDB();
 $stmt = $db->prepare(
     'INSERT INTO activities (docente_id, titulo, descripcion, tipo, fecha_inicio, fecha_limite, nota_maxima, activa)
@@ -50,7 +56,8 @@ $stmt->execute([
     ':activa'  => $activa ? 1 : 0
 ]);
 
-$activityId = $db->lastInsertId();
+$activityId = (int) $db->lastInsertId();
+setActivityParalelos($activityId, $paralelos);
 
 // Si es tipo quiz o mixta y se envían preguntas, crear plantilla
 if (($tipo === 'quiz' || $tipo === 'mixta') && !empty($data['preguntas'])) {
@@ -61,11 +68,12 @@ if (($tipo === 'quiz' || $tipo === 'mixta') && !empty($data['preguntas'])) {
     ]);
 }
 
-auditLog('create_activity', 'activities', $activityId, null, ['titulo' => $titulo, 'tipo' => $tipo]);
+auditLog('create_activity', 'activities', $activityId, null, ['titulo' => $titulo, 'tipo' => $tipo, 'paralelos' => $paralelos]);
 
 // Notificar a estudiantes si la actividad se crea activa
 if ($activa) {
-    notifyAllStudents(
+    notifyStudentsOfActivity(
+        $activityId,
         'nueva_actividad',
         'Nueva actividad asignada',
         "El/la docente {$user['nombre']} {$user['apellido']} ha asignado la actividad \"{$titulo}\". Fecha límite: " . date('d/m/Y H:i', strtotime($fechaLimite)),

@@ -16,14 +16,24 @@ $db = getDB();
 // Filtro opcional por rol
 $rol = $_GET['rol'] ?? null;
 
+$select = "SELECT u.id, u.nombre, u.apellido, u.email, u.rol, u.activo, u.created_at, u.updated_at,
+                  u.paralelo_id, p.nombre AS paralelo_nombre,
+                  (SELECT GROUP_CONCAT(dp.paralelo_id ORDER BY dp.paralelo_id) FROM docente_paralelos dp WHERE dp.docente_id = u.id) AS docente_paralelos
+           FROM users u LEFT JOIN paralelos p ON p.id = u.paralelo_id";
+
 if ($rol && in_array($rol, ['admin', 'docente', 'estudiante'])) {
-    $stmt = $db->prepare('SELECT id, nombre, apellido, email, rol, activo, created_at, updated_at FROM users WHERE rol = :rol ORDER BY created_at DESC');
+    $stmt = $db->prepare("$select WHERE u.rol = :rol ORDER BY u.created_at DESC");
     $stmt->execute([':rol' => $rol]);
 } else {
-    $stmt = $db->query('SELECT id, nombre, apellido, email, rol, activo, created_at, updated_at FROM users ORDER BY created_at DESC');
+    $stmt = $db->query("$select ORDER BY u.created_at DESC");
 }
 
 $users = $stmt->fetchAll();
+foreach ($users as &$u) {
+    $u['paralelo_id'] = $u['paralelo_id'] !== null ? (int) $u['paralelo_id'] : null;
+    $u['docente_paralelos'] = $u['docente_paralelos'] ? array_map('intval', explode(',', $u['docente_paralelos'])) : [];
+}
+unset($u);
 
 jsonResponse([
     'success' => true,

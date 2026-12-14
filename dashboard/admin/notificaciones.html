@@ -37,6 +37,9 @@
                 <a href="usuarios.html">
                     <span class="nav-icon">👥</span> Gestionar Usuarios
                 </a>
+                <a href="paralelos.html">
+                    <span class="nav-icon">🏫</span> Paralelos
+                </a>
 
                 <div class="nav-section-title">Gestión Académica</div>
                 <a href="actividades.html">
@@ -184,6 +187,13 @@
                             </select>
                         </div>
                         <div class="mb-3">
+                            <label class="form-label" for="bc-paralelo" style="font-size:0.85rem; font-weight:600;">Paralelo</label>
+                            <select class="form-select" id="bc-paralelo" style="background:var(--bg-primary); border-color:var(--border-color); color:var(--text-color);">
+                                <option value="">Todos los paralelos</option>
+                            </select>
+                            <div class="form-text" style="color:var(--text-muted);">Si eliges uno, solo lo reciben sus estudiantes y los docentes que lo dictan.</div>
+                        </div>
+                        <div class="mb-3">
                             <label class="form-label" for="bc-titulo" style="font-size:0.85rem; font-weight:600;">Título del Comunicado *</label>
                             <input type="text" class="form-control" id="bc-titulo" required placeholder="Ej. Inicio del Período de Evaluaciones Quimestrales" style="background:var(--bg-primary); border-color:var(--border-color); color:var(--text-color);">
                         </div>
@@ -252,6 +262,7 @@
                     const modalElem = document.getElementById('broadcastModal');
                     if (modalElem) {
                         document.getElementById('broadcast-form').reset();
+                        this.loadParalelosOptions();
                         new bootstrap.Modal(modalElem).show();
                     }
                 });
@@ -487,6 +498,20 @@
                 }
             },
 
+            async loadParalelosOptions() {
+                const select = document.getElementById('bc-paralelo');
+                if (!select || select.dataset.loaded) return;
+                try {
+                    const res = await fetch('/api/paralelos/list.php', { credentials: 'include' });
+                    const data = await res.json();
+                    if (data.success) {
+                        select.innerHTML = '<option value="">Todos los paralelos</option>' +
+                            (data.paralelos || []).map(p => `<option value="${p.id}">${this.escape(p.nombre)}</option>`).join('');
+                        select.dataset.loaded = '1';
+                    }
+                } catch (err) { console.warn('No se pudieron cargar los paralelos', err); }
+            },
+
             async handleBroadcast(e) {
                 e.preventDefault();
                 const destinatarios = document.getElementById('bc-destinatarios').value;
@@ -502,7 +527,7 @@
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         credentials: 'include',
-                        body: JSON.stringify({ destinatarios, titulo, mensaje, enlace })
+                        body: JSON.stringify({ destinatarios, titulo, mensaje, enlace, paralelo_id: Number(document.getElementById('bc-paralelo').value) || null })
                     });
                     const data = await res.json();
 
