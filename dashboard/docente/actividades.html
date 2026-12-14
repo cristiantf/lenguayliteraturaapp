@@ -65,6 +65,10 @@
                     <p style="color:var(--text-muted); font-size:0.9rem; margin:0;">Crea, configura fechas límite y activa actividades para tus estudiantes</p>
                 </div>
                 <div class="topbar-actions">
+                    <div data-anio-wrapper hidden>
+                        <label class="visually-hidden" for="anio-select">Año lectivo</label>
+                        <select id="anio-select" class="form-select anio-select"></select>
+                    </div>
                     <button class="btn btn-primary" id="btn-new-activity" style="display:flex; align-items:center; gap:0.5rem;">
                         <span>➕</span> Nueva Actividad
                     </button>
@@ -87,6 +91,8 @@
                     <button class="btn btn-icon theme-toggle" id="theme-toggle" aria-label="Cambiar tema">🌙</button>
                 </div>
             </div>
+
+            <div class="anio-readonly" id="anio-readonly" role="status" hidden></div>
 
             <!-- Tabla de Actividades -->
             <div class="card" style="border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--surface); overflow:hidden;">
@@ -216,6 +222,7 @@
     <script src="../../js/modules/auth.js"></script>
     <script src="../../js/modules/dashboardNav.js"></script>
     <script src="../../js/modules/notifications.js"></script>
+    <script src="../../js/modules/anioSelector.js"></script>
     <script src="../../js/modules/activitiesManager.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', async () => {

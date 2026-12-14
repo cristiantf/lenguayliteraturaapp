@@ -32,6 +32,8 @@ if ($user['rol'] === 'docente' && $act['docente_id'] != $user['id']) {
     jsonResponse(['success' => false, 'error' => 'No tienes permiso para eliminar esta actividad'], 403);
 }
 
+requireActivityEditable($id);
+
 $stmt = $db->prepare("DELETE FROM activities WHERE id = ?");
 $res = $stmt->execute([$id]);
 

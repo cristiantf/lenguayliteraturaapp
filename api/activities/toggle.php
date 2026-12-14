@@ -30,6 +30,8 @@ if (!$activity) {
     jsonResponse(['success' => false, 'error' => 'Actividad no encontrada o no tienes permisos.'], 404);
 }
 
+requireActivityEditable($activityId);
+
 $newState = !$activity['activa'];
 $stmt = $db->prepare('UPDATE activities SET activa = :activa WHERE id = :id');
 $stmt->execute([':activa' => $newState ? 1 : 0, ':id' => $activityId]);

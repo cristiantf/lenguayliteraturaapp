@@ -276,3 +276,15 @@ Esta versión agrega paralelos (9no A, 9no B…): cada estudiante pertenece a un
 3. Sube los archivos actualizados (incluido `api/config/session.php`), sin tocar `database.php` ni `.htaccess`.
 4. Entra como administrador → **Paralelos**: crea los demás paralelos y reparte estudiantes y docentes con los botones de cada tarjeta.
 5. Comprueba con una cuenta de estudiante que ve sus actividades.
+
+### 10.2 Actualización: años lectivos
+
+Esta versión organiza todo por **año lectivo** (2026-2027, 2027-2028…). Al terminar el año, el administrador inicia el siguiente desde el panel y el anterior queda **archivado en solo lectura**, con sus paralelos, actividades, entregas y notas.
+
+1. Haz una copia de seguridad.
+2. Si aún no lo hiciste, ejecuta primero la migración de paralelos (sección 10.1).
+3. En phpMyAdmin, importa **una sola vez** `sql/migracion_anios_lectivos.sql` (en el paquete: `sql-para-phpmyadmin/4_migracion_anios_lectivos.sql`). Crea el año **2026-2027 (Sierra-Amazonía)** y le asigna los paralelos y actividades existentes. Si la repites, se detiene con *Duplicate entry '2026-2027'* sin cambiar nada.
+4. Sube los archivos actualizados.
+5. Entra como administrador → **Años lectivos** y, si hace falta, corrige el nombre, el régimen (Sierra-Amazonía o Costa-Galápagos) y las fechas con **Editar datos**.
+
+**Al terminar cada año:** cierra primero las notas, supletorios y recuperaciones. Luego, en **Años lectivos → Iniciar nuevo año**, elige los paralelos del año nuevo y decide si se mantienen los docentes, si se copian las actividades como borradores y si se desactivan las cuentas de los estudiantes que terminan. Después asigna los estudiantes en **Paralelos**. Haz una copia de seguridad antes: la operación no se puede deshacer desde el panel.

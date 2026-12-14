@@ -14,9 +14,11 @@ DELETE FROM activity_files;
 DELETE FROM quiz_templates;
 DELETE FROM activity_paralelos;
 DELETE FROM docente_paralelos;
+DELETE FROM historial_paralelos;
 DELETE FROM activities;
 DELETE FROM users;
 DELETE FROM paralelos;
+DELETE FROM anios_lectivos;
 ALTER TABLE audit_log AUTO_INCREMENT = 1;
 ALTER TABLE notifications AUTO_INCREMENT = 1;
 ALTER TABLE grades AUTO_INCREMENT = 1;
@@ -26,13 +28,17 @@ ALTER TABLE quiz_templates AUTO_INCREMENT = 1;
 ALTER TABLE activities AUTO_INCREMENT = 1;
 ALTER TABLE users AUTO_INCREMENT = 1;
 ALTER TABLE paralelos AUTO_INCREMENT = 1;
+ALTER TABLE anios_lectivos AUTO_INCREMENT = 1;
 
 -- ===========================================================================
--- 0. PARALELOS
+-- 0. AÑO LECTIVO Y PARALELOS
 -- ===========================================================================
-INSERT INTO paralelos (id, nombre, descripcion) VALUES
-(1, '9no A', 'Jornada matutina'),
-(2, '9no B', 'Jornada matutina');
+INSERT INTO anios_lectivos (id, nombre, regimen, fecha_inicio, fecha_fin, estado) VALUES
+(1, '2026-2027', 'sierra', '2026-09-01', '2027-06-30', 'activo');
+
+INSERT INTO paralelos (id, anio_lectivo_id, nombre, descripcion) VALUES
+(1, 1, '9no A', 'Jornada matutina'),
+(2, 1, '9no B', 'Jornada matutina');
 
 -- ===========================================================================
 -- 1. USUARIOS (1 Admin, 1 Docente, 5 Estudiantes)
@@ -71,28 +77,28 @@ INSERT INTO docente_paralelos (docente_id, paralelo_id) VALUES (2, 1), (2, 2);
 -- ===========================================================================
 -- 2. ACTIVIDADES (6 actividades para demostrar paginación y estados)
 -- ===========================================================================
-INSERT INTO activities (id, docente_id, titulo, descripcion, tipo, fecha_inicio, fecha_limite, nota_maxima, activa) VALUES
-(1, 2, 'Análisis de la Escritura Cuneiforme',
+INSERT INTO activities (id, docente_id, anio_lectivo_id, titulo, descripcion, tipo, fecha_inicio, fecha_limite, nota_maxima, activa) VALUES
+(1, 2, 1, 'Análisis de la Escritura Cuneiforme',
  'Investiga sobre el origen de la escritura cuneiforme en Mesopotamia. Redacta un ensayo de mínimo 300 palabras explicando su importancia histórica y su influencia en los sistemas de escritura posteriores. Incluye al menos 2 fuentes bibliográficas.',
  'archivo', NOW(), DATE_ADD(NOW(), INTERVAL 7 DAY), 10.00, TRUE),
 
-(2, 2, 'Quiz — Unidad 1: La aventura de escribir',
+(2, 2, 1, 'Quiz — Unidad 1: La aventura de escribir',
  'Cuestionario de repaso sobre los contenidos de la Unidad 1: pictogramas, ideogramas, fonogramas, escritura cuneiforme, alfabeto fenicio y la entrevista.',
  'quiz', NOW(), DATE_ADD(NOW(), INTERVAL 5 DAY), 10.00, TRUE),
 
-(3, 2, 'Redacción de una Entrevista a un Personaje Histórico',
+(3, 2, 1, 'Redacción de una Entrevista a un Personaje Histórico',
  'Elige un personaje histórico relevante (escritor, científico o líder) y diseña un guion de entrevista formal con introducción, 8 preguntas abiertas y conclusión reflexiva.',
  'archivo', NOW(), DATE_ADD(NOW(), INTERVAL 10 DAY), 10.00, TRUE),
 
-(4, 2, 'Taller de Figuras Literarias: Metáforas y Metonimias',
+(4, 2, 1, 'Taller de Figuras Literarias: Metáforas y Metonimias',
  'Identifica 5 figuras literarias presentes en los poemas seleccionados del modernismo ecuatoriano. Explica el significado connotativo de cada una.',
  'archivo', NOW(), DATE_ADD(NOW(), INTERVAL 12 DAY), 10.00, TRUE),
 
-(5, 2, 'Ensayo Argumentativo sobre la Comunicación Digital',
+(5, 2, 1, 'Ensayo Argumentativo sobre la Comunicación Digital',
  'Escribe un texto argumentativo de 400 palabras analizando el impacto de las redes sociales en los hábitos de lectura de los adolescentes.',
  'archivo', NOW(), DATE_ADD(NOW(), INTERVAL 14 DAY), 10.00, TRUE),
 
-(6, 2, 'Glosario de Términos Lingüísticos y Literarios',
+(6, 2, 1, 'Glosario de Términos Lingüísticos y Literarios',
  'Elabora un glosario con 15 términos clave estudiados en el primer trimestre, incluyendo definición propia y un ejemplo contextualizado.',
  'archivo', NOW(), DATE_ADD(NOW(), INTERVAL 20 DAY), 10.00, TRUE);
 

@@ -31,6 +31,7 @@ $nombre = $stmt->fetchColumn();
 if ($nombre === false) {
     jsonResponse(['success' => false, 'error' => 'Paralelo no encontrado.'], 404);
 }
+requireParaleloEditable($paraleloId);
 
 /** Filtra la lista dejando solo usuarios que existen y tienen el rol indicado. */
 function idsWithRole(PDO $db, array $ids, string $rol): array {

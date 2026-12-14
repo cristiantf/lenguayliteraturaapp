@@ -11,6 +11,8 @@ const ActivitiesManager = {
     currentActivityId: null,
     quizQuestions: [],
     paralelos: [],
+    anio: null,          // año lectivo que se está viendo
+    editable: true,      // false si es un año archivado
 
     // Paginación para Actividades
     actPage: 1,
@@ -21,6 +23,13 @@ const ActivitiesManager = {
     subPageSize: 5,
 
     async init() {
+        // Selector de año (solo existe en la página de actividades)
+        const select = document.getElementById('anio-select');
+        if (select && window.AnioSelector) {
+            this.anio = await AnioSelector.mount(select, {
+                onChange: (anio) => { this.anio = anio; this.actPage = 1; this.loadActivities(); }
+            });
+        }
         await Promise.all([this.loadActivities(), this.loadParalelos()]);
         this.bindEvents();
     },
@@ -91,10 +100,13 @@ const ActivitiesManager = {
         }
 
         try {
-            const res = await fetch(`${this.API_ACTIVITIES}/list.php`, { credentials: 'include' });
+            const query = window.AnioSelector ? AnioSelector.query(this.anio) : '';
+            const res = await fetch(`${this.API_ACTIVITIES}/list.php${query}`, { credentials: 'include' });
             const data = await res.json();
             if (data.success) {
                 this.activities = data.activities || [];
+                this.editable = data.editable !== false;
+                this.renderReadonly(data.anio_lectivo);
                 this.renderActivities();
                 this.updateStats();
             } else {
@@ -103,6 +115,20 @@ const ActivitiesManager = {
         } catch (err) {
             console.error('Error:', err);
             Toast.show('Error al conectar con el servidor', 'error');
+        }
+    },
+
+    // Aviso y botones según si el año que se ve está archivado
+    renderReadonly(anio) {
+        const aviso = document.getElementById('anio-readonly');
+        const btnNew = document.getElementById('btn-new-activity');
+        if (btnNew) btnNew.hidden = !this.editable;
+        if (!aviso) return;
+        aviso.hidden = this.editable && !!anio;
+        if (!anio) {
+            aviso.innerHTML = '🗓️ Todavía no hay un año lectivo activo. Pide al administrador que lo inicie.';
+        } else if (!this.editable) {
+            aviso.innerHTML = `📦 Año lectivo <strong>${this.escape(anio.nombre)}</strong> archivado: puedes consultar sus actividades y entregas, pero no modificarlas.`;
         }
     },
 
@@ -115,7 +141,9 @@ const ActivitiesManager = {
         if (this.actPage > totalPages) this.actPage = totalPages;
 
         if (totalItems === 0) {
-            container.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:2rem; color:var(--text-muted);">No has creado actividades aún. Haz clic en "Nueva Actividad".</td></tr>`;
+            container.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:2rem; color:var(--text-muted);">${this.editable
+                ? 'No has creado actividades aún. Haz clic en "Nueva Actividad".'
+                : 'No tuviste actividades en este año lectivo.'}</td></tr>`;
             this.renderActPagination(0, 1);
             return;
         }
@@ -160,7 +188,7 @@ const ActivitiesManager = {
                     <td>
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" role="switch" id="switch-${act.id}" 
-                                ${act.activa == 1 ? 'checked' : ''} 
+                                ${act.activa == 1 ? 'checked' : ''} ${this.editable ? '' : 'disabled'}
                                 onchange="ActivitiesManager.toggleStatus(${act.id}, this.checked)">
                             <label class="form-check-label" for="switch-${act.id}" style="font-size:0.8rem;">
                                 ${act.activa == 1 ? '<span class="text-success">Activa</span>' : '<span class="text-secondary">Pausada</span>'}
@@ -169,18 +197,18 @@ const ActivitiesManager = {
                     </td>
                     <td>
                         <a href="calificar.html?actividad_id=${act.id}" class="btn btn-sm btn-outline-info" title="Ver entregas y calificar">
-                            📝 Entregas (${act.total_entregas || 0})
+                            ${this.editable ? '📝' : '👁️'} Entregas (${act.total_entregas || 0})
                         </a>
                     </td>
                     <td style="text-align:right;">
-                        <div style="display:flex; justify-content:flex-end; gap:0.4rem;">
+                        ${this.editable ? `<div style="display:flex; justify-content:flex-end; gap:0.4rem;">
                             <button class="btn btn-sm btn-outline-primary" onclick="ActivitiesManager.openActivityModal(${act.id})" title="Editar">
                                 ✏️
                             </button>
                             <button class="btn btn-sm btn-outline-danger" onclick="ActivitiesManager.confirmDelete(${act.id}, '${this.escape(act.titulo)}')" title="Eliminar">
                                 🗑️
                             </button>
-                        </div>
+                        </div>` : '<small style="color:var(--text-muted);">Solo lectura</small>'}
                     </td>
                 </tr>
             `;
@@ -660,6 +688,7 @@ const ActivitiesManager = {
 
             if (data.success) {
                 this.submissions = data.submissions || [];
+                this.gradingEditable = data.editable !== false;
                 this.renderSubmissions();
             } else {
                 Toast.show(data.error || 'Error al cargar entregas', 'error');
@@ -714,9 +743,11 @@ const ActivitiesManager = {
                         </button>
                     </td>
                     <td style="text-align:right;">
-                        <button class="btn btn-sm btn-primary" onclick="ActivitiesManager.openGradeModal(${sub.id})" style="font-size:0.85rem;">
+                        ${this.gradingEditable === false
+                            ? '<small style="color:var(--text-muted);">Año archivado</small>'
+                            : `<button class="btn btn-sm btn-primary" onclick="ActivitiesManager.openGradeModal(${sub.id})" style="font-size:0.85rem;">
                             ${hasGrade ? '✏️ Modificar Nota' : '⭐ Asignar Nota'}
-                        </button>
+                        </button>`}
                     </td>
                 </tr>
             `;

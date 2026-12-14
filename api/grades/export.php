@@ -39,8 +39,9 @@ $query = "
     LEFT JOIN grades g ON g.submission_id = s.id
 ";
 
-$params = [];
-$conditions = [];
+$anio = requestedAnioLectivo();
+$params = [$anio ? $anio['id'] : 0];
+$conditions = ["a.anio_lectivo_id = ?"];
 
 if ($user['rol'] === 'docente') {
     $conditions[] = "a.docente_id = ?";

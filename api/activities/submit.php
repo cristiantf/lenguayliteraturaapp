@@ -40,6 +40,8 @@ if (!activityVisibleToStudent($activityId, (int) $user['id'])) {
     jsonResponse(['success' => false, 'error' => 'Esta actividad no está asignada a tu paralelo.'], 403);
 }
 
+requireActivityEditable($activityId);
+
 // Verificar fecha límite
 if (strtotime($activity['fecha_limite']) < time()) {
     jsonResponse(['success' => false, 'error' => 'La fecha límite de esta actividad ya pasó.'], 400);

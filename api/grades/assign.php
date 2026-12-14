@@ -38,6 +38,8 @@ if ($submission['docente_id'] != $user['id']) {
     jsonResponse(['success' => false, 'error' => 'No tienes permisos para calificar esta entrega.'], 403);
 }
 
+requireActivityEditable((int) $submission['activity_id']);
+
 if ($nota < 0 || $nota > $submission['nota_maxima']) {
     jsonResponse(['success' => false, 'error' => "La nota debe estar entre 0 y {$submission['nota_maxima']}."], 400);
 }

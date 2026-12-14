@@ -122,8 +122,9 @@ function userParaleloInfo(array $user): array {
         return ['paralelo' => $p ? ['id' => (int) $p['id'], 'nombre' => $p['nombre']] : null];
     }
     if ($user['rol'] === 'docente') {
-        $stmt = $db->prepare('SELECT p.id, p.nombre FROM docente_paralelos dp JOIN paralelos p ON p.id = dp.paralelo_id WHERE dp.docente_id = :id ORDER BY p.nombre');
-        $stmt->execute([':id' => $user['id']]);
+        $stmt = $db->prepare('SELECT p.id, p.nombre FROM docente_paralelos dp JOIN paralelos p ON p.id = dp.paralelo_id
+                              WHERE dp.docente_id = :id AND p.anio_lectivo_id = :anio ORDER BY p.nombre');
+        $stmt->execute([':id' => $user['id'], ':anio' => activeAnioId() ?? 0]);
         return ['paralelos' => array_map(fn($p) => ['id' => (int) $p['id'], 'nombre' => $p['nombre']], $stmt->fetchAll())];
     }
     return [];
@@ -257,6 +258,119 @@ function loginLockRemaining(string $email, ?int $userId): int {
     }
 }
 
+// ─── AÑOS LECTIVOS ──────────────────────────────────────────────────────────
+
+/** Normaliza una fila de anios_lectivos para la API. */
+function formatAnioLectivo(array $a): array {
+    return [
+        'id'           => (int) $a['id'],
+        'nombre'       => $a['nombre'],
+        'regimen'      => $a['regimen'],
+        'fecha_inicio' => $a['fecha_inicio'],
+        'fecha_fin'    => $a['fecha_fin'],
+        'estado'       => $a['estado'],
+        'archivado_en' => $a['archivado_en'] ?? null,
+    ];
+}
+
+/** Año lectivo activo (solo hay uno), o null si aún no se ha creado. */
+function activeAnioLectivo(bool $refresh = false): ?array {
+    static $cache = false;
+    if ($cache === false || $refresh) {
+        $row = getDB()->query("SELECT * FROM anios_lectivos WHERE estado = 'activo' ORDER BY id DESC LIMIT 1")->fetch();
+        $cache = $row ? formatAnioLectivo($row) : null;
+    }
+    return $cache;
+}
+
+function activeAnioId(): ?int {
+    $a = activeAnioLectivo();
+    return $a ? $a['id'] : null;
+}
+
+/** Termina la petición si no hay un año lectivo activo. */
+function requireActiveAnio(): array {
+    $a = activeAnioLectivo();
+    if (!$a) {
+        jsonResponse(['success' => false, 'error' => 'No hay un año lectivo activo. El administrador debe crearlo en "Años lectivos".'], 409);
+    }
+    return $a;
+}
+
+function anioLectivoById(int $id): ?array {
+    $stmt = getDB()->prepare('SELECT * FROM anios_lectivos WHERE id = :id');
+    $stmt->execute([':id' => $id]);
+    $row = $stmt->fetch();
+    return $row ? formatAnioLectivo($row) : null;
+}
+
+/**
+ * Año pedido en ?anio_lectivo_id= (para consultar años archivados);
+ * sin el parámetro, el año activo. Puede devolver null si no hay ninguno.
+ */
+function requestedAnioLectivo(): ?array {
+    $id = (int) ($_GET['anio_lectivo_id'] ?? 0);
+    if ($id > 0) {
+        $a = anioLectivoById($id);
+        if (!$a) jsonResponse(['success' => false, 'error' => 'Año lectivo no encontrado.'], 404);
+        return $a;
+    }
+    return activeAnioLectivo();
+}
+
+/**
+ * Valida nombre, régimen y fechas de un año lectivo recibidos del panel.
+ * Termina la petición con un error si algo no es válido.
+ */
+function validateAnioData(array $data, int $excludeId = 0): array {
+    $nombre  = is_string($data['nombre'] ?? null) ? preg_replace('/\s+/', ' ', trim($data['nombre'])) : '';
+    $regimen = $data['regimen'] ?? '';
+    $inicio  = $data['fecha_inicio'] ?? '';
+    $fin     = $data['fecha_fin'] ?? '';
+
+    if ($nombre === '' || mb_strlen($nombre) > 30) {
+        jsonResponse(['success' => false, 'error' => 'Escribe el nombre del año lectivo (por ejemplo 2027-2028, máximo 30 caracteres).'], 400);
+    }
+    if (!in_array($regimen, ['sierra', 'costa'], true)) {
+        jsonResponse(['success' => false, 'error' => 'Elige el régimen: Sierra-Amazonía o Costa-Galápagos.'], 400);
+    }
+    $di = DateTime::createFromFormat('!Y-m-d', (string) $inicio);
+    $df = DateTime::createFromFormat('!Y-m-d', (string) $fin);
+    if (!$di || !$df || $di->format('Y-m-d') !== $inicio || $df->format('Y-m-d') !== $fin) {
+        jsonResponse(['success' => false, 'error' => 'Las fechas de inicio y fin no son válidas.'], 400);
+    }
+    if ($df <= $di) {
+        jsonResponse(['success' => false, 'error' => 'La fecha de fin debe ser posterior a la de inicio.'], 400);
+    }
+    $stmt = getDB()->prepare('SELECT id FROM anios_lectivos WHERE nombre = :n AND id != :id');
+    $stmt->execute([':n' => $nombre, ':id' => $excludeId]);
+    if ($stmt->fetch()) {
+        jsonResponse(['success' => false, 'error' => "Ya existe un año lectivo llamado \"{$nombre}\"."], 409);
+    }
+    return ['nombre' => $nombre, 'regimen' => $regimen, 'fecha_inicio' => $inicio, 'fecha_fin' => $fin];
+}
+
+/** Mensaje estándar para cambios sobre un año archivado. */
+function archivedYearError(string $anioNombre): void {
+    jsonResponse(['success' => false, 'error' => "El año lectivo {$anioNombre} está archivado: sus datos solo se pueden consultar."], 409);
+}
+
+/** Termina la petición si la actividad pertenece a un año archivado. */
+function requireActivityEditable(int $activityId): void {
+    $stmt = getDB()->prepare('SELECT al.nombre, al.estado FROM activities a JOIN anios_lectivos al ON al.id = a.anio_lectivo_id WHERE a.id = :id');
+    $stmt->execute([':id' => $activityId]);
+    $row = $stmt->fetch();
+    if ($row && $row['estado'] !== 'activo') archivedYearError($row['nombre']);
+}
+
+/** Termina la petición si el paralelo pertenece a un año archivado. */
+function requireParaleloEditable(int $paraleloId): void {
+    $stmt = getDB()->prepare('SELECT al.nombre, al.estado FROM paralelos p JOIN anios_lectivos al ON al.id = p.anio_lectivo_id WHERE p.id = :id');
+    $stmt->execute([':id' => $paraleloId]);
+    $row = $stmt->fetch();
+    if ($row && $row['estado'] !== 'activo') archivedYearError($row['nombre']);
+}
+
 // ─── PARALELOS ──────────────────────────────────────────────────────────────
 
 /**
@@ -275,12 +389,12 @@ function normalizeIdList($value): array {
     return array_values($ids);
 }
 
-/** IDs de paralelos que existen, de entre los recibidos. */
+/** IDs de paralelos del año activo, de entre los recibidos. */
 function existingParaleloIds(array $ids): array {
-    if (!$ids) return [];
+    if (!$ids || !activeAnioId()) return [];
     $in = implode(',', array_fill(0, count($ids), '?'));
-    $stmt = getDB()->prepare("SELECT id FROM paralelos WHERE id IN ($in)");
-    $stmt->execute($ids);
+    $stmt = getDB()->prepare("SELECT id FROM paralelos WHERE id IN ($in) AND anio_lectivo_id = ?");
+    $stmt->execute(array_merge($ids, [activeAnioId()]));
     return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 }
 
@@ -292,17 +406,21 @@ function studentParaleloId(int $userId): ?int {
     return $id ? (int) $id : null;
 }
 
-/** Paralelos que tiene asignados un docente. */
+/** Paralelos que tiene asignados un docente en el año activo. */
 function docenteParaleloIds(int $userId): array {
-    $stmt = getDB()->prepare('SELECT paralelo_id FROM docente_paralelos WHERE docente_id = :id');
-    $stmt->execute([':id' => $userId]);
+    $stmt = getDB()->prepare('SELECT dp.paralelo_id FROM docente_paralelos dp
+                              JOIN paralelos p ON p.id = dp.paralelo_id
+                              WHERE dp.docente_id = :id AND p.anio_lectivo_id = :anio');
+    $stmt->execute([':id' => $userId, ':anio' => activeAnioId() ?? 0]);
     return array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 }
 
-/** Reemplaza los paralelos de un docente. */
+/** Reemplaza los paralelos de un docente en el año activo (los de años archivados se conservan). */
 function setDocenteParalelos(int $userId, array $paraleloIds): void {
     $db = getDB();
-    $db->prepare('DELETE FROM docente_paralelos WHERE docente_id = :id')->execute([':id' => $userId]);
+    $db->prepare('DELETE dp FROM docente_paralelos dp JOIN paralelos p ON p.id = dp.paralelo_id
+                  WHERE dp.docente_id = :id AND p.anio_lectivo_id = :anio')
+       ->execute([':id' => $userId, ':anio' => activeAnioId() ?? 0]);
     $ins = $db->prepare('INSERT INTO docente_paralelos (docente_id, paralelo_id) VALUES (:d, :p)');
     foreach ($paraleloIds as $pid) {
         $ins->execute([':d' => $userId, ':p' => $pid]);
@@ -340,7 +458,11 @@ function validateActivityParalelos($raw, array $user): array {
     if (!$ids) {
         jsonResponse(['success' => false, 'error' => 'Selecciona al menos un paralelo para la actividad.'], 400);
     }
+    $anio = requireActiveAnio();
     $allowed = $user['rol'] === 'admin' ? existingParaleloIds($ids) : docenteParaleloIds((int) $user['id']);
+    if ($user['rol'] !== 'admin' && !$allowed) {
+        jsonResponse(['success' => false, 'error' => "No tienes paralelos asignados en el año lectivo {$anio['nombre']}. Pide al administrador que te asigne uno."], 403);
+    }
     $invalid = array_diff($ids, $allowed);
     if ($invalid) {
         jsonResponse(['success' => false, 'error' => $user['rol'] === 'admin'

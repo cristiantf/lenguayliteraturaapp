@@ -2,6 +2,8 @@
 /**
  * Endpoint: GET /api/activities/list.php
  * Lista actividades. Docentes ven las suyas; Estudiantes ven las activas; Admin ve todas.
+ * Admin y docente pueden pedir un año archivado con ?anio_lectivo_id=N (por defecto, el activo).
+ * Los estudiantes solo ven las del año activo.
  */
 require_once __DIR__ . '/../config/session.php';
 
@@ -11,22 +13,25 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 
 $user = requireAuth();
 $db   = getDB();
+$anio = $user['rol'] === 'estudiante' ? activeAnioLectivo() : requestedAnioLectivo();
+$anioId = $anio ? $anio['id'] : 0;
 
 switch ($user['rol']) {
     case 'admin':
         $stmt = $db->prepare('SELECT a.*, u.nombre AS docente_nombre, u.apellido AS docente_apellido,
             (SELECT COUNT(*) FROM submissions s WHERE s.activity_id = a.id) AS total_entregas,
             (SELECT COUNT(*) FROM submissions s WHERE s.activity_id = a.id AND s.estado = "calificada") AS total_calificadas
-            FROM activities a JOIN users u ON a.docente_id = u.id ORDER BY a.created_at DESC');
-        $stmt->execute();
+            FROM activities a JOIN users u ON a.docente_id = u.id
+            WHERE a.anio_lectivo_id = :anio ORDER BY a.created_at DESC');
+        $stmt->execute([':anio' => $anioId]);
         break;
     
     case 'docente':
         $stmt = $db->prepare('SELECT a.*,
             (SELECT COUNT(*) FROM submissions s WHERE s.activity_id = a.id) AS total_entregas,
             (SELECT COUNT(*) FROM submissions s WHERE s.activity_id = a.id AND s.estado = "calificada") AS total_calificadas
-            FROM activities a WHERE a.docente_id = :uid ORDER BY a.created_at DESC');
-        $stmt->execute([':uid' => $user['id']]);
+            FROM activities a WHERE a.docente_id = :uid AND a.anio_lectivo_id = :anio ORDER BY a.created_at DESC');
+        $stmt->execute([':uid' => $user['id'], ':anio' => $anioId]);
         break;
     
     case 'estudiante':
@@ -38,12 +43,12 @@ switch ($user['rol']) {
             JOIN users u ON a.docente_id = u.id
             LEFT JOIN submissions s ON s.activity_id = a.id AND s.estudiante_id = :uid
             LEFT JOIN grades g ON g.submission_id = s.id
-            WHERE a.activa = TRUE
+            WHERE a.activa = TRUE AND a.anio_lectivo_id = :anio
               AND EXISTS (SELECT 1 FROM activity_paralelos ap
                           JOIN users me ON me.paralelo_id = ap.paralelo_id
                           WHERE ap.activity_id = a.id AND me.id = :uid2)
             ORDER BY a.fecha_limite ASC');
-        $stmt->execute([':uid' => $user['id'], ':uid2' => $user['id']]);
+        $stmt->execute([':uid' => $user['id'], ':uid2' => $user['id'], ':anio' => $anioId]);
         break;
 }
 
@@ -67,7 +72,11 @@ foreach ($activities as &$a) {
 }
 unset($a);
 
-$response = ['success' => true];
+$response = [
+    'success'      => true,
+    'anio_lectivo' => $anio,
+    'editable'     => $anio !== null && $anio['estado'] === 'activo',
+];
 if ($user['rol'] === 'estudiante') {
     $response += userParaleloInfo($user);   // para avisar si aún no tiene paralelo
 }

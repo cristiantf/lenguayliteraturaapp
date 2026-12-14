@@ -40,6 +40,9 @@
                 <a href="paralelos.html">
                     <span class="nav-icon">🏫</span> Paralelos
                 </a>
+                <a href="anios.html">
+                    <span class="nav-icon">🗓️</span> Años lectivos
+                </a>
 
                 <div class="nav-section-title">Gestión Académica</div>
                 <a href="actividades.html" class="active">
@@ -71,6 +74,10 @@
                     <p style="color:var(--text-muted); font-size:0.9rem; margin:0;">Auditoría, control de estados y seguimiento de tareas creadas por los docentes</p>
                 </div>
                 <div class="topbar-actions">
+                    <div data-anio-wrapper hidden>
+                        <label class="visually-hidden" for="anio-select">Año lectivo</label>
+                        <select id="anio-select" class="form-select anio-select"></select>
+                    </div>
                     <!-- Notificaciones -->
                     <div class="notif-dropdown">
                         <button class="notif-trigger" id="notif-btn" aria-label="Notificaciones">
@@ -90,6 +97,8 @@
                     <button class="btn btn-icon theme-toggle" id="theme-toggle" aria-label="Cambiar tema">🌙</button>
                 </div>
             </div>
+
+            <div class="anio-readonly" id="anio-readonly" role="status" hidden></div>
 
             <!-- Stats Cards -->
             <div class="stats-grid mb-4">
@@ -233,6 +242,7 @@
     <script src="../../js/modules/auth.js"></script>
     <script src="../../js/modules/dashboardNav.js"></script>
     <script src="../../js/modules/notifications.js"></script>
+    <script src="../../js/modules/anioSelector.js"></script>
     <script>
         const AdminActivities = {
             activities: [],
@@ -242,8 +252,22 @@
             filterDocente: 'all',
             filterStatus: 'all',
             filterType: 'all',
+            anio: null,
+            editable: true,
 
             async init() {
+                const pedido = new URLSearchParams(location.search).get('anio');
+                this.anio = await AnioSelector.mount(document.getElementById('anio-select'), {
+                    initialId: pedido,
+                    onChange: (anio) => {
+                        this.anio = anio;
+                        this.currentPage = 1;
+                        const url = new URL(location.href);
+                        anio.estado === 'activo' ? url.searchParams.delete('anio') : url.searchParams.set('anio', anio.id);
+                        history.replaceState(null, '', url);
+                        this.loadActivities();
+                    }
+                });
                 await this.loadActivities();
                 this.bindEvents();
             },
@@ -276,10 +300,16 @@
 
             async loadActivities() {
                 try {
-                    const res = await fetch('/api/activities/list.php', { credentials: 'include' });
+                    const res = await fetch('/api/activities/list.php' + AnioSelector.query(this.anio), { credentials: 'include' });
                     const data = await res.json();
                     if (data.success) {
                         this.activities = data.activities || [];
+                        this.editable = data.editable !== false;
+                        const aviso = document.getElementById('anio-readonly');
+                        aviso.hidden = this.editable;
+                        if (!this.editable && data.anio_lectivo) {
+                            aviso.innerHTML = `📦 Estás viendo el año lectivo <strong>${this.escape(data.anio_lectivo.nombre)}</strong>, que está archivado: solo se puede consultar.`;
+                        }
                         this.populateDocentes();
                         this.updateStats();
                         this.render();
@@ -402,7 +432,7 @@
                             <td>
                                 <div class="form-check form-switch">
                                     <input class="form-check-input" type="checkbox" role="switch" id="switch-act-${a.id}" 
-                                        ${a.activa == 1 ? 'checked' : ''} 
+                                        ${a.activa == 1 ? 'checked' : ''} ${this.editable ? '' : 'disabled'}
                                         onchange="AdminActivities.toggleStatus(${a.id}, this.checked)">
                                     <label class="form-check-label" for="switch-act-${a.id}" style="font-size:0.8rem;">
                                         ${a.activa == 1 ? '<span class="text-success font-weight-bold">Activa</span>' : '<span class="text-secondary">Pausada</span>'}
@@ -419,9 +449,9 @@
                                     <button class="btn btn-sm btn-outline-info" onclick="AdminActivities.viewSubmissions(${a.id}, '${this.escape(a.titulo)}')" title="Ver Entregas de Alumnos">
                                         👁️ Entregas
                                     </button>
-                                    <button class="btn btn-sm btn-outline-danger" onclick="AdminActivities.confirmDelete(${a.id}, '${this.escape(a.titulo)}')" title="Eliminar Actividad">
+                                    ${this.editable ? `<button class="btn btn-sm btn-outline-danger" onclick="AdminActivities.confirmDelete(${a.id}, '${this.escape(a.titulo)}')" title="Eliminar Actividad">
                                         🗑️
-                                    </button>
+                                    </button>` : ''}
                                 </div>
                             </td>
                         </tr>

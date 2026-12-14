@@ -30,9 +30,20 @@ const ReportsManager = {
         dateTo: ''
     },
 
+    anio: null,
+
     async init(user = null) {
         this.currentUser = user;
         this.bindEvents();
+        if (window.AnioSelector) {
+            this.anio = await AnioSelector.mount(document.getElementById('anio-select'), {
+                onChange: async (anio) => {
+                    this.anio = anio;
+                    this.resetFilters();
+                    await Promise.all([this.loadActivities(), this.loadSubmissions(), this.loadParalelos()]);
+                }
+            });
+        }
         await Promise.all([
             this.loadActivities(),
             this.loadSubmissions(),
@@ -181,7 +192,7 @@ const ReportsManager = {
 
     async loadActivities() {
         try {
-            const res = await fetch(this.API_ACTIVITIES, { credentials: 'include' });
+            const res = await fetch(this.API_ACTIVITIES + this.anioQuery(), { credentials: 'include' });
             const data = await res.json();
             if (data.success && Array.isArray(data.activities)) {
                 this.activitiesList = data.activities;
@@ -196,7 +207,7 @@ const ReportsManager = {
         const select = document.getElementById('report-filter-paralelo');
         if (!select) return;
         try {
-            const res = await fetch('/api/paralelos/list.php', { credentials: 'include' });
+            const res = await fetch('/api/paralelos/list.php' + this.anioQuery(), { credentials: 'include' });
             const data = await res.json();
             const list = data.success ? (data.paralelos || []) : [];
             select.innerHTML = '<option value="all">Todos los paralelos</option>' +
@@ -205,6 +216,10 @@ const ReportsManager = {
         } catch (err) {
             console.warn('No se pudieron cargar los paralelos:', err);
         }
+    },
+
+    anioQuery(prefix = '?') {
+        return window.AnioSelector ? AnioSelector.query(this.anio, prefix) : '';
     },
 
     populateActivitySelect() {
@@ -226,17 +241,20 @@ const ReportsManager = {
         }
 
         try {
-            const res = await fetch(this.API_GRADES, { credentials: 'include' });
+            const res = await fetch(this.API_GRADES + this.anioQuery(), { credentials: 'include' });
             const data = await res.json();
 
             if (data.success && Array.isArray(data.submissions)) {
                 this.rawSubmissions = data.submissions;
             } else {
-                this.rawSubmissions = this.getMockSubmissions();
+                // Nunca mostrar datos de ejemplo en un informe de notas real
+                this.rawSubmissions = [];
+                if (typeof Toast !== 'undefined') Toast.show(data.error || 'No se pudieron cargar las calificaciones.', 'error');
             }
         } catch (err) {
-            console.warn('Error de conexión con API, utilizando respaldo de datos:', err);
-            this.rawSubmissions = this.getMockSubmissions();
+            console.warn('Error de conexión al cargar calificaciones:', err);
+            this.rawSubmissions = [];
+            if (typeof Toast !== 'undefined') Toast.show('Error de conexión: no se pudieron cargar las calificaciones.', 'error');
         }
 
         this.applyFilters();
@@ -903,7 +921,7 @@ const ReportsManager = {
             if (typeof Toast !== 'undefined') Toast.show('Excel generado y descargado con éxito (.xlsx)', 'success');
         } else {
             // Fallback a descarga desde servidor
-            window.location.href = `/api/grades/export.php?format=excel`;
+            window.location.href = `/api/grades/export.php?format=excel${this.anioQuery('&')}`;
         }
     },
 
@@ -1001,7 +1019,7 @@ const ReportsManager = {
                             <td><strong>Año de Educación:</strong> Noveno Grado EGB</td>
                         </tr>
                         <tr>
-                            <td><strong>Período Lectivo:</strong> 2026 - Régimen Escolar</td>
+                            <td><strong>Año Lectivo:</strong> ${this.anio ? `${this.escape(this.anio.nombre)} · Régimen ${this.anio.regimen === 'costa' ? 'Costa-Galápagos' : 'Sierra-Amazonía'}` : '—'}</td>
                             <td><strong>Total Evaluaciones:</strong> ${this.filteredSubmissions.length} entregas</td>
                         </tr>
                     </table>

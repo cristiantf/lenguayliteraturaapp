@@ -27,27 +27,36 @@ if (mb_strlen($descripcion) > 255) {
 
 $db = getDB();
 
-$stmt = $db->prepare('SELECT id FROM paralelos WHERE nombre = :n AND id != :id');
-$stmt->execute([':n' => $nombre, ':id' => $id]);
+if ($id > 0) {
+    $stmt = $db->prepare('SELECT nombre, anio_lectivo_id FROM paralelos WHERE id = :id');
+    $stmt->execute([':id' => $id]);
+    $row = $stmt->fetch();
+    if (!$row) {
+        jsonResponse(['success' => false, 'error' => 'Paralelo no encontrado.'], 404);
+    }
+    requireParaleloEditable($id);
+    $before = $row['nombre'];
+    $anioId = (int) $row['anio_lectivo_id'];
+} else {
+    $anioId = requireActiveAnio()['id'];
+}
+
+// El nombre no se repite dentro del mismo año lectivo
+$stmt = $db->prepare('SELECT id FROM paralelos WHERE nombre = :n AND anio_lectivo_id = :anio AND id != :id');
+$stmt->execute([':n' => $nombre, ':anio' => $anioId, ':id' => $id]);
 if ($stmt->fetch()) {
-    jsonResponse(['success' => false, 'error' => "Ya existe un paralelo llamado \"{$nombre}\"."], 409);
+    jsonResponse(['success' => false, 'error' => "Ya existe un paralelo llamado \"{$nombre}\" en este año lectivo."], 409);
 }
 
 if ($id > 0) {
-    $stmt = $db->prepare('SELECT nombre FROM paralelos WHERE id = :id');
-    $stmt->execute([':id' => $id]);
-    $before = $stmt->fetchColumn();
-    if ($before === false) {
-        jsonResponse(['success' => false, 'error' => 'Paralelo no encontrado.'], 404);
-    }
     $db->prepare('UPDATE paralelos SET nombre = :n, descripcion = :d WHERE id = :id')
        ->execute([':n' => $nombre, ':d' => $descripcion ?: null, ':id' => $id]);
     auditLog('update_paralelo', 'paralelos', $id, ['nombre' => $before], ['nombre' => $nombre]);
     jsonResponse(['success' => true, 'message' => "Paralelo \"{$nombre}\" actualizado.", 'id' => $id]);
 }
 
-$db->prepare('INSERT INTO paralelos (nombre, descripcion) VALUES (:n, :d)')
-   ->execute([':n' => $nombre, ':d' => $descripcion ?: null]);
+$db->prepare('INSERT INTO paralelos (anio_lectivo_id, nombre, descripcion) VALUES (:a, :n, :d)')
+   ->execute([':a' => $anioId, ':n' => $nombre, ':d' => $descripcion ?: null]);
 $newId = (int) $db->lastInsertId();
 auditLog('create_paralelo', 'paralelos', $newId, null, ['nombre' => $nombre]);
 

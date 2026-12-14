@@ -23,6 +23,7 @@ $nombre = $stmt->fetchColumn();
 if ($nombre === false) {
     jsonResponse(['success' => false, 'error' => 'Paralelo no encontrado.'], 404);
 }
+requireParaleloEditable($id);
 
 // Actividades que quedarían sin ningún paralelo (los estudiantes dejarían de verlas)
 $stmt = $db->prepare(

@@ -38,6 +38,8 @@ if ($user['rol'] === 'docente' && $act['docente_id'] != $user['id']) {
     jsonResponse(['success' => false, 'error' => 'No tienes permiso para modificar esta actividad'], 403);
 }
 
+requireActivityEditable($id);
+
 // Paralelos: solo si se envían (las llamadas antiguas sin este campo no los tocan)
 $paralelos = array_key_exists('paralelos', $input) ? validateActivityParalelos($input['paralelos'], $user) : null;
 

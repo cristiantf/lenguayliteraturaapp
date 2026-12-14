@@ -1051,3 +1051,138 @@
   .assign-tag { margin-left: 2rem; }
   .assign-counter { margin-left: 0; width: 100%; }
 }
+
+/* ── Años lectivos ─────────────────────────────────────────────── */
+.anio-section-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin: 2rem 0 1rem;
+  color: var(--text-main, #1e293b);
+}
+.anios-archivados {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1.25rem;
+}
+.anio-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  background: var(--bg-card, #fff);
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: var(--radius-lg, 16px);
+}
+.anio-card-activo {
+  border: 2px solid var(--primary, #6366f1);
+  box-shadow: var(--shadow-md, 0 4px 12px rgba(0,0,0,.06));
+}
+.anio-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.anio-card-head h2, .anio-card-head h3 {
+  margin: 0.2rem 0;
+  font-weight: 800;
+  color: var(--text-main, #1e293b);
+}
+.anio-card-head h2 { font-size: 1.8rem; }
+.anio-card-head h3 { font-size: 1.3rem; }
+.anio-card-head p { margin: 0; font-size: 0.88rem; color: var(--text-muted, #64748b); }
+.anio-card-tools { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.anio-estado {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted, #64748b);
+}
+.anio-estado-activo { color: #059669; }
+.anio-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-elevated, #f1f5f9);
+  overflow: hidden;
+}
+.anio-progress > div {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--primary, #6366f1), #8b5cf6);
+}
+.anio-progress-text { color: var(--text-muted, #64748b); margin-top: -0.5rem; }
+.anio-stats { grid-template-columns: repeat(6, 1fr); }
+.anios-archivados .anio-stats { grid-template-columns: repeat(3, 1fr); }
+
+/* Formularios del modal */
+.anio-label { font-size: 0.85rem; font-weight: 600; }
+.anio-input { background: var(--bg-primary); border-color: var(--border-color); color: var(--text-color); }
+.anio-step {
+  font-weight: 700;
+  margin: 1.5rem 0 0.75rem;
+  color: var(--primary, #6366f1);
+}
+.anio-step:first-child { margin-top: 0; }
+.nuevo-paralelos { display: flex; flex-direction: column; gap: 0.5rem; }
+.nuevo-paralelo-row {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+.anio-options { display: flex; flex-direction: column; gap: 0.6rem; }
+.anio-option {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 10px;
+  cursor: pointer;
+  margin: 0;
+}
+.anio-option[hidden] { display: none; }
+.anio-option input { margin-top: 0.2rem; flex-shrink: 0; }
+.anio-option small { display: block; color: var(--text-muted, #64748b); margin-top: 0.15rem; }
+.anio-aviso:empty { display: none; }
+.anio-aviso {
+  margin-top: 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.08);
+  border: 1px solid rgba(99, 102, 241, 0.25);
+  font-size: 0.88rem;
+}
+.anio-aviso ul { margin: 0.4rem 0 0; padding-left: 1.2rem; }
+
+/* Selector de año y aviso de solo lectura en listados */
+.anio-select {
+  min-width: 190px;
+  background: var(--bg-primary);
+  border-color: var(--border-color);
+  color: var(--text-color);
+}
+.anio-readonly {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+  border-radius: 12px;
+  background: rgba(100, 116, 139, 0.12);
+  border: 1px solid rgba(100, 116, 139, 0.35);
+  font-size: 0.9rem;
+}
+.anio-readonly[hidden] { display: none; }
+
+@media (max-width: 768px) {
+  .anio-stats { grid-template-columns: repeat(3, 1fr); }
+  .anios-archivados { grid-template-columns: 1fr; }
+}
+@media (max-width: 576px) {
+  .nuevo-paralelo-row { grid-template-columns: 1fr auto; }
+  .nuevo-paralelo-row [data-field="descripcion"] { grid-column: 1 / 2; grid-row: 2; }
+  .anio-card-head h2 { font-size: 1.5rem; }
+}

@@ -2,7 +2,7 @@
 /**
  * Endpoint: GET /api/grades/list.php
  * Lista entregas para ser calificadas por el Docente (o Administrador).
- * Puede filtrarse por ?actividad_id=X
+ * Puede filtrarse por ?actividad_id=X, ?paralelo_id=Y y ?anio_lectivo_id=Z (por defecto, el año activo).
  */
 require_once __DIR__ . '/../config/session.php';
 
@@ -14,6 +14,16 @@ $user = requireRole(['docente', 'admin']);
 $db = getDB();
 
 $actividadId = isset($_GET['actividad_id']) ? (int)$_GET['actividad_id'] : 0;
+$anio = requestedAnioLectivo();
+// Las entregas de una actividad concreta se muestran en el año de esa actividad
+if ($actividadId > 0 && empty($_GET['anio_lectivo_id'])) {
+    $stmt = $db->prepare('SELECT anio_lectivo_id FROM activities WHERE id = :id');
+    $stmt->execute([':id' => $actividadId]);
+    $anioAct = $stmt->fetchColumn();
+    if ($anioAct) $anio = anioLectivoById((int) $anioAct);
+}
+// Paralelo del estudiante en ese año: el actual si el año está activo; el del historial si está archivado
+$paraleloCol = ($anio && $anio['estado'] !== 'activo') ? 'h.paralelo_id' : 'u.paralelo_id';
 
 $query = "
     SELECT 
@@ -31,8 +41,9 @@ $query = "
         u.nombre AS estudiante_nombre,
         u.apellido AS estudiante_apellido,
         u.email AS estudiante_email,
-        u.paralelo_id,
+        p.id AS paralelo_id,
         p.nombre AS paralelo_nombre,
+        a.anio_lectivo_id,
         a.titulo AS actividad_titulo,
         a.tipo AS actividad_tipo,
         a.nota_maxima
@@ -40,11 +51,12 @@ $query = "
     INNER JOIN users u ON u.id = s.estudiante_id
     INNER JOIN activities a ON a.id = s.activity_id
     LEFT JOIN grades g ON g.submission_id = s.id
-    LEFT JOIN paralelos p ON p.id = u.paralelo_id
+    LEFT JOIN historial_paralelos h ON h.estudiante_id = u.id AND h.anio_lectivo_id = a.anio_lectivo_id
+    LEFT JOIN paralelos p ON p.id = $paraleloCol
 ";
 
-$params = [];
-$conditions = [];
+$params = [$anio ? $anio['id'] : 0];
+$conditions = ["a.anio_lectivo_id = ?"];
 
 if ($user['rol'] === 'docente') {
     $conditions[] = "a.docente_id = ?";
@@ -53,7 +65,7 @@ if ($user['rol'] === 'docente') {
 
 $paraleloId = isset($_GET['paralelo_id']) ? (int) $_GET['paralelo_id'] : 0;
 if ($paraleloId > 0) {
-    $conditions[] = "u.paralelo_id = ?";
+    $conditions[] = "p.id = ?";
     $params[] = $paraleloId;
 }
 
@@ -74,5 +86,7 @@ $submissions = $stmt->fetchAll();
 
 jsonResponse([
     'success' => true,
+    'anio_lectivo' => $anio,
+    'editable' => $anio !== null && $anio['estado'] === 'activo',
     'submissions' => $submissions
 ]);

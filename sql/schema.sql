@@ -11,13 +11,32 @@ CREATE DATABASE IF NOT EXISTS lengua_literatura_9no
 USE lengua_literatura_9no;
 
 -- ===========================================================================
--- 0. TABLA DE PARALELOS (9no A, 9no B, ...)
+-- 0. AÑOS LECTIVOS (2026-2027, ...). Solo uno está activo; los demás quedan
+--    archivados en solo lectura con sus paralelos, actividades y notas.
+-- ===========================================================================
+CREATE TABLE IF NOT EXISTS anios_lectivos (
+    id              INT AUTO_INCREMENT PRIMARY KEY,
+    nombre          VARCHAR(30)     NOT NULL UNIQUE COMMENT 'Ej. 2026-2027',
+    regimen         ENUM('sierra', 'costa') NOT NULL DEFAULT 'sierra' COMMENT 'Sierra-Amazonía o Costa-Galápagos',
+    fecha_inicio    DATE            NOT NULL,
+    fecha_fin       DATE            NOT NULL,
+    estado          ENUM('activo', 'archivado') NOT NULL DEFAULT 'activo',
+    archivado_en    DATETIME        NULL,
+    created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_estado (estado)
+) ENGINE=InnoDB;
+
+-- ===========================================================================
+-- 0b. TABLA DE PARALELOS (9no A, 9no B, ...) de cada año lectivo
 -- ===========================================================================
 CREATE TABLE IF NOT EXISTS paralelos (
     id              INT AUTO_INCREMENT PRIMARY KEY,
-    nombre          VARCHAR(50)     NOT NULL UNIQUE,
+    anio_lectivo_id INT             NOT NULL,
+    nombre          VARCHAR(50)     NOT NULL,
     descripcion     VARCHAR(255)    NULL,
-    created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_paralelos_anio FOREIGN KEY (anio_lectivo_id) REFERENCES anios_lectivos(id),
+    UNIQUE KEY uk_paralelo_anio_nombre (anio_lectivo_id, nombre)
 ) ENGINE=InnoDB;
 
 -- ===========================================================================
@@ -47,6 +66,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS activities (
     id              INT AUTO_INCREMENT PRIMARY KEY,
     docente_id      INT             NOT NULL,
+    anio_lectivo_id INT             NOT NULL,
     titulo          VARCHAR(255)    NOT NULL,
     descripcion     TEXT            NULL,
     tipo            ENUM('archivo', 'quiz', 'mixta') NOT NULL DEFAULT 'archivo',
@@ -57,7 +77,9 @@ CREATE TABLE IF NOT EXISTS activities (
     created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_activities_docente FOREIGN KEY (docente_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_activities_anio FOREIGN KEY (anio_lectivo_id) REFERENCES anios_lectivos(id),
     INDEX idx_docente (docente_id),
+    INDEX idx_act_anio (anio_lectivo_id),
     INDEX idx_activa (activa),
     INDEX idx_fecha_limite (fecha_limite)
 ) ENGINE=InnoDB;
@@ -81,6 +103,19 @@ CREATE TABLE IF NOT EXISTS activity_paralelos (
     CONSTRAINT fk_ap_activity FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE CASCADE,
     CONSTRAINT fk_ap_paralelo FOREIGN KEY (paralelo_id) REFERENCES paralelos(id)  ON DELETE CASCADE,
     INDEX idx_ap_paralelo (paralelo_id)
+) ENGINE=InnoDB;
+
+-- Paralelo en el que estuvo cada estudiante en los años ya archivados
+-- (users.paralelo_id guarda solo el del año activo).
+CREATE TABLE IF NOT EXISTS historial_paralelos (
+    anio_lectivo_id INT             NOT NULL,
+    estudiante_id   INT             NOT NULL,
+    paralelo_id     INT             NOT NULL,
+    PRIMARY KEY (anio_lectivo_id, estudiante_id),
+    CONSTRAINT fk_hp_anio       FOREIGN KEY (anio_lectivo_id) REFERENCES anios_lectivos(id) ON DELETE CASCADE,
+    CONSTRAINT fk_hp_estudiante FOREIGN KEY (estudiante_id)   REFERENCES users(id)          ON DELETE CASCADE,
+    CONSTRAINT fk_hp_paralelo   FOREIGN KEY (paralelo_id)     REFERENCES paralelos(id)      ON DELETE CASCADE,
+    INDEX idx_hp_paralelo (paralelo_id)
 ) ENGINE=InnoDB;
 
 -- ===========================================================================

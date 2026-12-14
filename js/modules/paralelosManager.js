@@ -53,6 +53,7 @@ const ParalelosManager = {
             const uData = await uRes.json();
             if (!pData.success) throw new Error(pData.error || 'No se pudieron cargar los paralelos');
             this.paralelos = pData.paralelos || [];
+            this.anio = pData.anio_lectivo || null;
             this.sinParalelo = pData.estudiantes_sin_paralelo || 0;
             this.users = uData.success ? (uData.users || []) : [];
             this.render();
@@ -67,6 +68,25 @@ const ParalelosManager = {
     render() {
         const grid = document.getElementById('paralelos-grid');
         const alertBox = document.getElementById('paralelo-alert');
+        const subtitle = document.getElementById('paralelos-subtitle');
+        const btnNew = document.getElementById('btn-new-paralelo');
+
+        if (!this.anio) {
+            if (btnNew) btnNew.hidden = true;
+            alertBox.hidden = true;
+            grid.innerHTML = `
+                <div class="paralelo-empty">
+                    <div style="font-size:2.5rem;">🗓️</div>
+                    <h3>No hay un año lectivo activo</h3>
+                    <p>Los paralelos pertenecen a un año lectivo. Inicia uno primero.</p>
+                    <a class="btn btn-primary" href="anios.html">Ir a Años lectivos</a>
+                </div>`;
+            return;
+        }
+        if (btnNew) btnNew.hidden = false;
+        if (subtitle) {
+            subtitle.innerHTML = `Año lectivo <strong>${this.escape(this.anio.nombre)}</strong> · define qué estudiantes y docentes pertenecen a cada paralelo. <a href="anios.html">Ver años lectivos</a>`;
+        }
 
         if (this.sinParalelo > 0 && this.paralelos.length) {
             alertBox.hidden = false;

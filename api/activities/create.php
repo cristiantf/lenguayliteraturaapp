@@ -38,15 +38,17 @@ if ($notaMaxima <= 0 || $notaMaxima > 100) {
     jsonResponse(['success' => false, 'error' => 'La nota máxima debe estar entre 0.01 y 100.'], 400);
 }
 
+$anio      = requireActiveAnio();
 $paralelos = validateActivityParalelos($data['paralelos'] ?? null, $user);
 
 $db   = getDB();
 $stmt = $db->prepare(
-    'INSERT INTO activities (docente_id, titulo, descripcion, tipo, fecha_inicio, fecha_limite, nota_maxima, activa)
-     VALUES (:docente, :titulo, :desc, :tipo, :inicio, :limite, :nota, :activa)'
+    'INSERT INTO activities (docente_id, anio_lectivo_id, titulo, descripcion, tipo, fecha_inicio, fecha_limite, nota_maxima, activa)
+     VALUES (:docente, :anio, :titulo, :desc, :tipo, :inicio, :limite, :nota, :activa)'
 );
 $stmt->execute([
     ':docente' => $user['id'],
+    ':anio'    => $anio['id'],
     ':titulo'  => $titulo,
     ':desc'    => $descripcion,
     ':tipo'    => $tipo,
