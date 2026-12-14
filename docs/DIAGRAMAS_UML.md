@@ -30,16 +30,25 @@ flowchart LR
         CU09(["CU-09: Constructor de Quizzes Auto-Calificables"])
         CU10(["CU-10: Quiz Player Interactivo y Auto-Calificación"])
         CU11(["CU-11: Gestión de Usuarios y Comunicados"])
+        CU12(["CU-12: Gestionar Paralelos"])
+        CU13(["CU-13: Iniciar Año Lectivo y Archivar"])
+        CU14(["CU-14: Importar Estudiantes desde Excel"])
+        CU15(["CU-15: Cambiar Contraseña"])
     end
 
     %% Relaciones de Administrador
     ADM --> CU08
     ADM --> CU11
+    ADM --> CU12
+    ADM --> CU13
+    ADM --> CU14
+    ADM --> CU15
 
     %% Relaciones de Docente
     DOC --> CU08
     DOC --> CU09
     DOC --> CU01
+    DOC --> CU15
 
     %% Relaciones de Estudiante
     EST --> CU01
@@ -47,19 +56,24 @@ flowchart LR
     EST --> CU08
     EST --> CU10
     EST --> CU06
+    EST --> CU15
 
     %% Procesamiento del Backend
     CU08 --> SRV
     CU09 --> SRV
     CU10 --> SRV
     CU11 --> SRV
+    CU12 --> SRV
+    CU13 --> SRV
+    CU14 --> SRV
+    CU15 --> SRV
 ```
 
 ---
 
 ## 2. Diagrama de Clases y Estructuras de Datos
 
-Modela la organización orientada a objetos y estructuras modulares presentes en la capa lógica (`js/main.js`), sus propiedades, métodos y relaciones de dependencia.
+Modela la organización modular del **portal público** (`js/main.js` y sus módulos), sus propiedades, métodos y relaciones de dependencia. Los módulos de los paneles se describen en [DOCUMENTACION_TECNICA.md](DOCUMENTACION_TECNICA.md#6-módulos-javascript-del-cliente-jsmodules).
 
 ```mermaid
 classDiagram
@@ -391,76 +405,122 @@ flowchart TD
 
 ## 6. Diagrama de Componentes de Software
 
-Muestra la integración de módulos lógicos internos con las librerías del cliente:
+Muestra cómo se integran las páginas, los módulos JavaScript, la API PHP, la base de datos y las librerías externas:
 
 ```mermaid
-componentDiagram
-    package "Plataforma Web (Lengua-Literatura-9no)" {
-        [index.html] as HTML
-        [css/style.css] as CSS
-        [js/main.js] as JS
+flowchart LR
+    subgraph CLIENTE["Navegador"]
+        PORTAL["Portal público\nindex.html, views/*.html"]
+        PANELES["Paneles\ndashboard/admin, docente, estudiante"]
+        subgraph JSMOD["js/modules/"]
+            CORE["auth · toast · theme\ndashboardNav · notifications"]
+            GEST["activitiesManager · gradesManager\nreportsManager · usersManager\nstudentImport · paralelosManager\naniosManager · anioSelector"]
+            PUB["modulesModal · flashcards\nessayBuilder · quizEvaluation"]
+        end
+    end
 
-        folder "Módulos Lógicos en main.js" {
-            [ThemeManager] as TM
-            [ModuleManager] as MM
-            [EssayBuilder] as EB
-            [QuizEngine] as QE
-            [Flashcards] as FC
-            [ToastNotification] as TN
-        }
-    }
+    subgraph CDN["CDN"]
+        BS["Bootstrap 5.3.3"]
+        XLSX["SheetJS xlsx 0.18.5"]
+        GF["Google Fonts"]
+    end
 
-    cloud "Servicios en la Nube / CDN" {
-        [Bootstrap 5.3.3 CSS & JS Bundle] as BS_CDN
-        [Google Fonts: Outfit & Playfair Display] as GF_CDN
-    }
+    subgraph SERVIDOR["Servidor PHP 8"]
+        API["api/auth · activities · grades\nusers · paralelos · anios · notifications"]
+        SESS["api/config/session.php"]
+        DBC["api/config/database.php (PDO)"]
+    end
 
-    HTML --> CSS : Vincula estilos
-    HTML --> JS : Ejecuta script principal
-    HTML ..> BS_CDN : Carga estilos y componentes modales
-    CSS ..> GF_CDN : Importa familias tipográficas
-    
-    JS *-- TM
-    JS *-- MM
-    JS *-- EB
-    JS *-- QE
-    JS *-- FC
-    JS *-- TN
+    DB[("MySQL / MariaDB\nlengua_literatura_9no")]
+
+    PORTAL --> PUB
+    PANELES --> CORE & GEST
+    PANELES ..> BS
+    GEST ..> XLSX
+    PORTAL ..> GF
+    CORE & GEST -- "fetch JSON" --> API
+    API --> SESS --> DBC --> DB
 ```
 
 ---
 
 ## 7. Diagrama Entidad-Relación (ER) de la Base de Datos
 
-Modela la persistencia relacional en MySQL de los usuarios, actividades, cuestionarios, entregas, calificaciones y notificaciones:
+Modela la persistencia relacional en MySQL: años lectivos, paralelos, usuarios, actividades, cuestionarios, entregas, calificaciones, notificaciones y auditoría.
 
 ```mermaid
 erDiagram
+    ANIOS_LECTIVOS ||--o{ PARALELOS : "tiene"
+    ANIOS_LECTIVOS ||--o{ ACTIVITIES : "agrupa"
+    ANIOS_LECTIVOS ||--o{ HISTORIAL_PARALELOS : "conserva"
+    PARALELOS |o--o{ USERS : "estudiantes del año activo"
+    PARALELOS ||--o{ DOCENTE_PARALELOS : ""
+    USERS ||--o{ DOCENTE_PARALELOS : "docente"
+    PARALELOS ||--o{ ACTIVITY_PARALELOS : ""
+    ACTIVITIES ||--o{ ACTIVITY_PARALELOS : "asignada a"
+    PARALELOS ||--o{ HISTORIAL_PARALELOS : ""
+    USERS ||--o{ HISTORIAL_PARALELOS : "estudiante"
+
     USERS ||--o{ ACTIVITIES : "crea (docente)"
     USERS ||--o{ SUBMISSIONS : "entrega (estudiante)"
-    USERS ||--o{ GRADES : "evalua (docente)"
+    USERS ||--o{ GRADES : "califica (docente)"
     USERS ||--o{ NOTIFICATIONS : "recibe"
-    USERS ||--o{ AUDIT_LOGS : "genera"
+    USERS |o--o{ AUDIT_LOG : "genera"
 
-    ACTIVITIES ||--|| QUIZ_TEMPLATES : "define"
+    ACTIVITIES ||--o| QUIZ_TEMPLATES : "define"
+    ACTIVITIES ||--o{ ACTIVITY_FILES : "adjunta"
     ACTIVITIES ||--o{ SUBMISSIONS : "recibe"
-
     SUBMISSIONS ||--o| GRADES : "obtiene"
+
+    ANIOS_LECTIVOS {
+        int id PK
+        string nombre UK "2026-2027"
+        enum regimen "sierra, costa"
+        date fecha_inicio
+        date fecha_fin
+        enum estado "activo, archivado"
+        datetime archivado_en
+    }
+
+    PARALELOS {
+        int id PK
+        int anio_lectivo_id FK
+        string nombre "UK con anio_lectivo_id"
+        string descripcion
+    }
 
     USERS {
         int id PK
         string nombre
         string apellido
         string email UK
-        string password
+        string password_hash
         enum rol "admin, docente, estudiante"
+        int paralelo_id FK "solo estudiantes"
         boolean activo
-        timestamp created_at
+        datetime created_at
+    }
+
+    DOCENTE_PARALELOS {
+        int docente_id PK, FK
+        int paralelo_id PK, FK
+    }
+
+    ACTIVITY_PARALELOS {
+        int activity_id PK, FK
+        int paralelo_id PK, FK
+    }
+
+    HISTORIAL_PARALELOS {
+        int anio_lectivo_id PK, FK
+        int estudiante_id PK, FK
+        int paralelo_id FK
     }
 
     ACTIVITIES {
         int id PK
         int docente_id FK
+        int anio_lectivo_id FK
         string titulo
         text descripcion
         enum tipo "archivo, quiz, mixta"
@@ -472,8 +532,15 @@ erDiagram
 
     QUIZ_TEMPLATES {
         int id PK
+        int activity_id FK, UK
+        json preguntas "question, options, answer, explanation"
+    }
+
+    ACTIVITY_FILES {
+        int id PK
         int activity_id FK
-        json preguntas "Array de preguntas, opciones, respuesta y explicacion"
+        string nombre_archivo
+        string ruta_archivo
     }
 
     SUBMISSIONS {
@@ -482,42 +549,46 @@ erDiagram
         int estudiante_id FK
         text respuesta_texto
         string archivo_url
-        json quiz_respuestas "Respuestas marcadas"
+        json quiz_respuestas
         decimal quiz_score
-        enum estado "entregada, calificada, retrasada"
-        timestamp fecha_entrega
+        enum estado "pendiente, entregada, calificada"
+        datetime fecha_entrega
     }
 
     GRADES {
         int id PK
-        int submission_id FK
+        int submission_id FK, UK
         int docente_id FK
         decimal nota
         text retroalimentacion
-        timestamp fecha_calificacion
+        datetime fecha_calificacion
     }
 
     NOTIFICATIONS {
         int id PK
-        int user_id FK
+        int usuario_id FK
         string tipo
         string titulo
         text mensaje
-        string url
+        string enlace
         boolean leida
-        timestamp created_at
+        datetime created_at
     }
 
-    AUDIT_LOGS {
+    AUDIT_LOG {
         int id PK
-        int user_id FK
+        int usuario_id FK
         string accion
         string tabla_afectada
         int registro_id
-        string ip
-        timestamp created_at
+        json datos_antes
+        json datos_despues
+        string ip_address
+        datetime created_at
     }
 ```
+
+> La tabla `sessions` existe en el esquema pero no participa en la lógica actual (las sesiones usan el manejador de archivos de PHP), por eso no se dibuja.
 
 ---
 
@@ -537,6 +608,7 @@ sequenceDiagram
     Estudiante->>UI: Clic en "🚀 Enviar y Calificar"
     UI->>API: POST /api/activities/submit.php {actividad_id, quiz_respuestas}
     
+    API->>DB: Verifica paralelo del estudiante y año activo
     API->>DB: SELECT preguntas FROM quiz_templates WHERE activity_id = ?
     DB-->>API: Plantilla de preguntas y respuestas correctas
 
@@ -551,3 +623,93 @@ sequenceDiagram
     UI-->>Estudiante: Muestra vista festiva 🎉 con Nota, Porcentaje y Desglose didáctico
 ```
 
+---
+
+## 9. Diagrama de Secuencia: Inicio de un Año Lectivo Nuevo
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Admin as Administrador
+    participant UI as anios.html (aniosManager.js)
+    participant API as api/anios/nuevo.php
+    participant DB as MySQL
+
+    Admin->>UI: "Iniciar año nuevo": nombre, régimen, fechas, paralelos, opciones
+    UI->>Admin: ConfirmDialog: el año actual quedará en solo lectura
+    Admin->>UI: Confirma
+    UI->>API: POST {nombre, regimen, fechas, paralelos[], mantener_docentes, copiar_actividades, desactivar_estudiantes}
+    API->>API: validateAnioData() y valida paralelos
+    API->>DB: BEGIN
+    API->>DB: INSERT historial_paralelos (paralelo de cada estudiante)
+    API->>DB: UPDATE users SET paralelo_id = NULL (estudiantes)
+    API->>DB: UPDATE anios_lectivos SET estado = 'archivado'
+    API->>DB: INSERT anios_lectivos (nuevo, activo) + INSERT paralelos
+    opt mantener_docentes
+        API->>DB: INSERT docente_paralelos (paralelos con el mismo nombre)
+    end
+    opt copiar_actividades
+        API->>DB: INSERT activities (activa = 0) + quiz_templates + activity_paralelos
+    end
+    opt desactivar_estudiantes
+        API->>DB: UPDATE users SET activo = 0 (estudiantes del año que termina)
+    end
+    API->>DB: COMMIT
+    API->>DB: INSERT audit_log (nuevo_anio_lectivo)
+    API-->>UI: {success, resumen}
+    UI-->>Admin: Resumen y recordatorio de asignar estudiantes a los paralelos nuevos
+```
+
+---
+
+## 10. Diagrama de Secuencia: Importación Masiva de Estudiantes
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Admin as Administrador
+    participant UI as usuarios.html (studentImport.js + SheetJS)
+    participant API as api/users/import.php
+    participant DB as MySQL
+
+    Admin->>UI: Descarga la plantilla .xlsx
+    UI-->>Admin: Hojas Estudiantes, Instrucciones y Paralelos
+    Admin->>UI: Sube la plantilla llena
+    UI->>UI: Lee el archivo en el navegador y arma las filas
+    UI->>API: POST {estudiantes[], paralelo_id_defecto, actualizar_existentes, dry_run: true}
+    API->>DB: Consulta correos existentes y paralelos del año activo
+    API-->>UI: Filas con estado nuevo / existente / omitido / error
+    UI-->>Admin: Vista previa con filtros y motivos
+    Admin->>UI: Confirma la importación
+    UI->>API: POST {..., dry_run: false}
+    API->>DB: BEGIN, INSERT/UPDATE users, COMMIT
+    API->>DB: INSERT audit_log (import_students)
+    API-->>UI: Resumen + credenciales (contraseñas generadas)
+    UI-->>Admin: Descarga del Excel de credenciales
+```
+
+---
+
+## 11. Diagrama de Estados: Ciclo de Vida de un Año Lectivo
+
+```mermaid
+stateDiagram-v2
+    [*] --> Activo : nuevo.php (primer año o año siguiente)
+    Activo --> Activo : save.php (corregir nombre, régimen o fechas)
+    Activo --> Archivado : nuevo.php crea el año siguiente
+
+    state Activo {
+        [*] --> Editable
+        Editable : Se crean y editan paralelos y actividades
+        Editable : Los estudiantes entregan y los docentes califican
+    }
+
+    state Archivado {
+        [*] --> SoloLectura
+        SoloLectura : Consulta con ?anio_lectivo_id
+        SoloLectura : Escrituras responden 409
+        SoloLectura : Paralelo de cada estudiante en historial_paralelos
+    }
+
+    Archivado --> [*]
+```

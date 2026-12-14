@@ -1,48 +1,66 @@
 # 🛠️ Desarrollo y Estructura del Proyecto: Plataforma Educativa Lengua y Literatura 9º EGB
 
-Este documento detalla el desarrollo y la estructura de las diferentes partes del proyecto, haciendo un énfasis especial en los paneles de control (dashboards) diseñados para cada uno de los roles principales: **Administrador**, **Docente** y **Estudiante**.
+Este documento detalla el desarrollo y la estructura de las diferentes partes del proyecto, con énfasis en los paneles de control (dashboards) de cada rol: **Administrador**, **Docente** y **Estudiante**.
 
 ---
 
 ## 1. Arquitectura General del Proyecto
 
-La plataforma está construida utilizando una arquitectura de microservicios y un enfoque de **Full-Stack desacoplado**:
-- **Frontend (Capa de Presentación):** Desarrollado con HTML5, CSS3 y JavaScript moderno. Utiliza Bootstrap 5 para garantizar que la interfaz sea responsiva y amigable (Mobile First). Se comunica con el servidor a través de peticiones asíncronas (`fetch`).
-- **Backend (API REST):** Construido en PHP 8. Provee los servicios necesarios (endpoints) para manejar la lógica de negocio, control de sesión, autenticación (con bcrypt) y acceso a datos de manera segura.
-- **Base de Datos (Capa de Persistencia):** Base de datos relacional (MySQL / MariaDB) con uso de PDO y consultas preparadas para evitar inyecciones SQL.
+La plataforma sigue una arquitectura en capas con una API REST (detalle en [ARQUITECTURA.md](ARQUITECTURA.md)):
+- **Frontend (Presentación):** HTML5, CSS3 y JavaScript sin framework. Bootstrap 5 para una interfaz responsiva (con menú lateral desplegable en móvil) y SheetJS para leer y generar archivos Excel. Se comunica con el servidor mediante `fetch`.
+- **Backend (API REST):** PHP 8. Un archivo por operación en `api/`, con la lógica común (sesión, roles, años lectivos, paralelos, auditoría) en `api/config/session.php`.
+- **Base de Datos (Persistencia):** MySQL / MariaDB con PDO y consultas preparadas.
+
+### Organización académica
+Toda la información se organiza por **año lectivo** (solo uno activo) y por **paralelo** (ej. *9no A*, *9no B*):
+- Cada estudiante pertenece a un paralelo; cada docente puede tener varios; cada actividad se asigna a uno o varios.
+- Al iniciar un año nuevo, el anterior queda **archivado en solo lectura** y se puede seguir consultando.
+
+### Elementos comunes a todos los paneles
+- **Barra lateral** con el nombre, el rol y, según el caso, el paralelo del usuario; en móvil se abre con el botón ☰.
+- **Campana de notificaciones** con contador actualizado periódicamente.
+- **Cambiar contraseña** desde el menú (pide la contraseña actual).
+- **Avisos (`Toast`) y ventanas de confirmación propias (`ConfirmDialog`)** en lugar de `alert()`/`confirm()`.
+- **Sesión protegida:** si caduca (2 h sin actividad) o la cuenta se desactiva, el usuario vuelve al login y, al ingresar, regresa a la página donde estaba.
 
 ---
 
 ## 2. Los Paneles de Control (Dashboards)
 
-El sistema de gestión académica se divide en tres paneles principales, accesibles dependiendo del rol del usuario tras la autenticación. Se encuentran ubicados en la carpeta `dashboard/`.
+Se encuentran en la carpeta `dashboard/` y cada página verifica el rol con `Auth.guard()` antes de mostrarse.
 
 ### 2.1 Panel de Administrador (`/dashboard/admin/`)
-El panel de administración es el centro de mando del sistema. Su objetivo es mantener el control global de los usuarios y de las actividades que ocurren en la plataforma.
 
-*   **`index.html` (Panel Principal):** Muestra métricas globales, como la cantidad total de usuarios activos, actividades generadas en la plataforma y estadísticas de uso general.
-*   **`usuarios.html` (Gestión de Usuarios):** Implementa un CRUD completo (Crear, Leer, Actualizar, Borrar) para gestionar a los estudiantes, docentes y otros administradores. Permite resetear contraseñas y activar o desactivar accesos.
-*   **`actividades.html` (Supervisión Global):** Brinda acceso a todas las actividades creadas por los distintos docentes en el sistema, asegurando la auditoría pedagógica.
-*   **`notificaciones.html` (Comunicados):** Módulo para el envío de notificaciones masivas. Permite al administrador enviar mensajes a toda la institución o segmentados por roles (solo a docentes, o solo a estudiantes).
+| Página | Función |
+| :--- | :--- |
+| `index.html` | Métricas globales: usuarios activos, actividades y estadísticas de uso. |
+| `usuarios.html` | CRUD de usuarios: crear, editar, activar/desactivar, restablecer contraseñas y asignar paralelo (estudiantes) o paralelos (docentes). Filtros por rol y paralelo. Botón **Importar desde Excel**: descarga de plantilla, vista previa validada (nuevos, existentes, omitidos, errores), importación y descarga de credenciales. |
+| `paralelos.html` | Crear, renombrar y eliminar paralelos del año activo; asignar estudiantes y docentes a cada uno. Muestra el número de estudiantes y los docentes de cada paralelo. |
+| `anios.html` | Años lectivos (el activo y los archivados con sus totales). Permite corregir nombre, régimen o fechas e **iniciar un año nuevo** con un asistente: paralelos nuevos, mantener docentes, copiar actividades como borradores y desactivar a los estudiantes salientes. |
+| `actividades.html` | Supervisión de las actividades de todos los docentes, con selector de año lectivo; los años archivados se muestran en solo lectura. |
+| `notificaciones.html` | Comunicados masivos a todos, solo docentes o solo estudiantes, y opcionalmente a un paralelo. |
 
 ### 2.2 Panel de Docente (`/dashboard/docente/`)
-El panel del docente está enfocado en la creación de contenido pedagógico, evaluación y seguimiento de sus estudiantes.
 
-*   **`index.html` (Panel Principal):** Un resumen inmediato del estado de las clases: tareas pendientes por calificar, notificaciones recientes de entregas y promedios generales.
-*   **`actividades.html` (Gestión y Constructor):** El corazón del rol docente. Aquí puede asignar trabajos escritos y usar el **Constructor de Quizzes**. Este constructor permite armar cuestionarios interactivos, definir las respuestas correctas y establecer mensajes de retroalimentación (feedback) que el estudiante verá tras equivocarse o acertar.
-*   **`calificar.html` (Centro de Calificaciones):** Una interfaz dedicada a la revisión de entregas. El docente visualiza los ensayos o respuestas de sus estudiantes, asigna puntajes manuales y añade observaciones.
-*   **`reportes.html` (Métricas y Rendimiento):** Pantalla enfocada a la analítica de aprendizaje. Permite exportar notas y observar el rendimiento grupal para identificar vacíos en el aprendizaje.
+| Página | Función |
+| :--- | :--- |
+| `index.html` | Resumen: tareas por calificar, entregas recientes y promedios. |
+| `actividades.html` | Crear y editar tareas escritas y quizzes. El **Constructor de Quizzes** permite redactar preguntas de opción múltiple, marcar la correcta, añadir la explicación o cargar preguntas de muestra. Cada actividad se asigna a uno o varios de los paralelos del docente. Selector de año lectivo para consultar años anteriores en solo lectura. |
+| `calificar.html` | Revisión de entregas: respuestas, archivos, nota manual y retroalimentación. |
+| `reportes.html` | Analítica de rendimiento con filtros por año lectivo y paralelo; exportación a Excel, CSV y Word. |
 
 ### 2.3 Panel de Estudiante (`/dashboard/estudiante/`)
-El panel del estudiante está diseñado para ser interactivo, gamificado y claro, facilitando el aprendizaje autónomo.
 
-*   **`index.html` (Panel Principal):** Una vista de tipo "agenda" que le recuerda al estudiante sus tareas pendientes, fechas de vencimiento y últimos logros.
-*   **`actividades.html` (Organizador y Quizzes):** Cuenta con filtros (`Pendientes`, `Entregadas`, `Calificadas`) para mantener el orden. Desde aquí se lanzan los **Quizzes Interactivos**, los cuales cuentan con una interfaz inmersiva y, al finalizar, proveen calificación automática inmediata, mostrando al estudiante su puntaje y una retroalimentación didáctica pregunta por pregunta.
-*   **`calificaciones.html` (Boleta de Notas):** Historial del rendimiento académico. El estudiante puede revisar todas las notas que ha obtenido, junto con las rúbricas y observaciones detalladas dejadas por el docente.
+| Página | Función |
+| :--- | :--- |
+| `index.html` | Agenda: tareas pendientes, fechas de vencimiento, últimos logros y su paralelo. |
+| `actividades.html` | Actividades de su paralelo con filtros (`Pendientes`, `Entregadas`, `Calificadas`, `Vencidas`) y buscador. Desde aquí se abren los **Quizzes Interactivos**, con calificación automática y retroalimentación pregunta por pregunta. |
+| `calificaciones.html` | Boleta de notas con las observaciones del docente. |
 
 ---
 
 ## 3. Módulos Adicionales y Portal Público
-Además de los paneles de control, el proyecto cuenta con un portal público:
-- **Páginas Educativas (`/views/`):** Contiene el laboratorio de figuras literarias, talleres de ensayos y resúmenes teóricos.
-- **Manejo de Estados y Sesiones:** El control de rutas protegidas se maneja combinando validaciones en PHP (backend) y restricciones dinámicas usando JavaScript (frontend) para asegurar que un estudiante no pueda acceder al panel de un docente, ni viceversa.
+
+- **Páginas educativas (`/views/`):** módulos curriculares, lecciones, taller de ensayo, laboratorio de figuras literarias, cuestionario de autoevaluación y libro digital (lector PDF).
+- **Contenido de estudio (`/contenidosmd/`):** guías, fichas y cuestionarios en Markdown.
+- **Control de acceso:** se combina la verificación en PHP (`requireRole()`, que es la que realmente protege los datos) con la verificación en JavaScript (`Auth.guard()`), que evita mostrar pantallas de otro rol.

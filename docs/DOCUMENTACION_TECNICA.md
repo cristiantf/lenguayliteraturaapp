@@ -8,7 +8,7 @@ Este documento constituye el manual de referencia técnica, desarrollo y manteni
 
 La plataforma ha sido desarrollada bajo una arquitectura **Full-Stack desacoplada**:
 - **Frontend:** HTML5 semántico, Vanilla CSS3 estructurado en tokens, JavaScript modular (ES6+) y Bootstrap 5.3.3.
-- **Backend:** PHP 8.0+ con arquitectura REST, codificación estricta en JSON, autenticación mediante sesiones de servidor seguras (cookies HttpOnly/SameSite) y PDO para MySQL.
+- **Backend:** PHP 8.0+ con arquitectura REST, codificación estricta en JSON, autenticación mediante sesiones de servidor seguras (cookies HttpOnly/SameSite/Secure en HTTPS) y PDO para MySQL.
 - **Base de Datos:** MySQL 5.7+ o MariaDB 10.3+ con soporte de tipos JSON nativos y llaves foráneas en cascada.
 
 ### Compatibilidad de Navegadores
@@ -28,174 +28,156 @@ La plataforma ha sido desarrollada bajo una arquitectura **Full-Stack desacoplad
 1. **Bootstrap 5.3.3**
    - CSS: `https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css`
    - JS Bundle: `https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js`
-   - *Uso:* Rejilla responsiva, componentes modales accesibles y utilidades de espaciado.
-2. **Google Fonts**
-   - Tipografías: `Outfit` (sans-serif para UI y textos de lectura) y `Playfair Display` (serif refinada para títulos principales y literatura).
+   - *Uso:* Rejilla responsiva, modales accesibles y utilidades de espaciado.
+2. **SheetJS (`xlsx@0.18.5`)**
+   - `https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js`
+   - *Uso:* Generar la plantilla y leer el Excel de importación de estudiantes (`dashboard/admin/usuarios.html`) y exportar reportes (`dashboard/docente/reportes.html`). El archivo se procesa en el navegador; al servidor solo llega JSON.
+3. **Google Fonts**
+   - Tipografías: `Outfit` (interfaz y lectura) y `Playfair Display` (títulos).
+4. **PDF.js** en `views/libro.html` para el lector del libro digital.
 
 ---
 
 ## 3. Catálogo y Especificación de la API REST (`/api/`)
 
-Todos los endpoints retornan respuestas en formato `application/json` con cabeceras CORS/credenciales configuradas en [`api/config/session.php`](../api/config/session.php).
+Convenciones generales:
+- Todas las respuestas son `application/json` con la forma `{ "success": true|false, ... , "error"?: "mensaje" }`. Excepciones: `grades/export.php` y `grades/download_file.php` devuelven archivos.
+- Las operaciones que modifican datos usan `POST` con cuerpo JSON (algunas aceptan también `PUT`/`DELETE`, pero el cliente usa siempre `POST` para funcionar en hostings que bloquean esos métodos).
+- Códigos de error: `400` datos inválidos, `401` sin sesión, `403` rol o recurso no permitido, `404` no encontrado, `405` método no permitido, `409` conflicto (año lectivo archivado en solo lectura, nombre duplicado o sin año activo), `429` cuenta bloqueada por intentos fallidos.
+- Los listados que dependen del año aceptan `?anio_lectivo_id=N` (por defecto, el año activo) y devuelven `anio_lectivo` y `editable`.
 
-### 3.1 Módulo de Autenticación (`/api/auth/`)
+### 3.1 Autenticación (`/api/auth/`)
 
-| Endpoint | Método | Roles Permitidos | Parámetros (JSON) | Descripción |
+| Endpoint | Método | Roles | Parámetros | Descripción |
 | :--- | :--- | :--- | :--- | :--- |
-| `/api/auth/login.php` | `POST` | Público | `{ email, password }` | Verifica credenciales con `password_verify()`, regenera el session ID y almacena el perfil en `$_SESSION`. |
-| `/api/auth/check.php` | `GET` | Cualquiera | Ninguno | Retorna el estado de la sesión activa y los datos del usuario autenticado. |
-| `/api/auth/logout.php` | `POST` | Autenticado | Ninguno | Destruye la sesión en el servidor y limpia la cookie de sesión. |
+| `login.php` | `POST` | Público | `{ email, password }` | Verifica con `password_verify()`, aplica el bloqueo tras 5 intentos fallidos (15 min), regenera el ID de sesión y devuelve el usuario y su rol. |
+| `check.php` | `GET` | Cualquiera | — | Estado de la sesión, datos del usuario, su paralelo (estudiante) o paralelos (docente) y el año lectivo activo. |
+| `logout.php` | `POST` | Autenticado | — | Destruye la sesión y su cookie. |
+| `change_password.php` | `POST` | Autenticado | `{ current_password, new_password }` | Cambia la contraseña propia (mínimo 6 caracteres). Las demás sesiones de esa cuenta dejan de ser válidas. |
 
-### 3.2 Módulo de Actividades y Quizzes (`/api/activities/`)
+### 3.2 Actividades y Quizzes (`/api/activities/`)
 
-| Endpoint | Método | Roles Permitidos | Parámetros | Descripción |
+| Endpoint | Método | Roles | Parámetros | Descripción |
 | :--- | :--- | :--- | :--- | :--- |
-| `/api/activities/list.php` | `GET` | Todos | Ninguno | **Admin:** Retorna todas las actividades del plantel.<br>**Docente:** Retorna las actividades creadas por el docente.<br>**Estudiante:** Retorna actividades activas con sus entregas y notas personales. |
-| `/api/activities/create.php` | `POST` | `docente`, `admin` | `{ titulo, tipo, descripcion, nota_maxima, fecha_limite, activa, preguntas? }` | Inserta la actividad y, si `tipo` es `quiz` o `mixta`, almacena las preguntas en `quiz_templates`. |
-| `/api/activities/quiz.php` | `GET` | Todos | `?activity_id=X` | Retorna las preguntas del quiz. **Seguridad:** Oculta las respuestas correctas a estudiantes que no hayan finalizado el examen. |
-| `/api/activities/submit.php` | `POST` | `estudiante` | `{ actividad_id, respuesta_texto?, quiz_respuestas?, archivo? }` | Registra la entrega. **Auto-calificación:** Si es quiz, evalúa las respuestas contra la plantilla, calcula la nota proporcional a `nota_maxima`, crea el registro en `grades` con retroalimentación inmediata y notifica a estudiante y docente. |
-| `/api/activities/update.php` | `POST` | `docente`, `admin` | `{ id, titulo, tipo, descripcion, nota_maxima, fecha_limite, activa, preguntas? }` | Actualiza la actividad y su plantilla de preguntas. |
-| `/api/activities/delete.php` | `POST` | `docente`, `admin` | `{ id }` | Elimina la actividad y sus registros dependientes en cascada. |
-| `/api/activities/toggle.php` | `POST` | `docente`, `admin` | `{ id, activa }` | Alterna el estado activo/pausado de la actividad. |
+| `list.php` | `GET` | Todos | `?anio_lectivo_id` | **Admin:** todas las actividades del año. **Docente:** las suyas. **Estudiante:** las activas de su paralelo, con su entrega y nota. |
+| `create.php` | `POST` | `docente` | `{ titulo, descripcion, tipo, fecha_inicio?, fecha_limite, nota_maxima, activa, paralelos[], preguntas? }` | Crea la actividad en el año activo, la asigna a los paralelos indicados (deben ser del docente), guarda el quiz en `quiz_templates` y, si está activa, notifica a los estudiantes de esos paralelos. `fecha_inicio` por defecto es ahora. |
+| `update.php` | `POST` | `docente`, `admin` | `{ id, titulo?, descripcion?, tipo?, nota_maxima?, fecha_limite?, activa?, paralelos?, preguntas? }` | Actualiza la actividad, sus paralelos y su plantilla. `409` si el año está archivado. |
+| `delete.php` | `POST` | `docente`, `admin` | `{ id }` | Elimina la actividad y, en cascada, sus entregas y notas. `409` si el año está archivado. |
+| `toggle.php` | `POST` | `docente`, `admin` | `{ id }` | Activa o pausa la actividad. `409` si el año está archivado. |
+| `quiz.php` | `GET` | Todos | `?activity_id=X` | Preguntas del quiz. A un estudiante que no ha entregado se le ocultan `answer` y `explanation`. |
+| `submit.php` | `POST` | `estudiante` | `{ actividad_id, respuesta_texto?, quiz_respuestas? }` | Registra la entrega (solo actividades de su paralelo, de un año activo). Si es quiz, la califica en el servidor, crea `grades` y notifica a estudiante y docente. |
 
-### 3.3 Módulo de Calificaciones (`/api/grades/`)
+### 3.3 Calificaciones (`/api/grades/`)
 
-| Endpoint | Método | Roles Permitidos | Parámetros | Descripción |
+| Endpoint | Método | Roles | Parámetros | Descripción |
 | :--- | :--- | :--- | :--- | :--- |
-| `/api/grades/list.php` | `GET` | `docente`, `admin` | `?actividad_id=X` | Lista las entregas de los estudiantes para una actividad dada, permitiendo consultar respuestas, archivos y notas. |
-| `/api/grades/student.php` | `GET` | `estudiante` | Ninguno | Retorna el consolidado de calificaciones y retroalimentaciones del estudiante logueado. |
-| `/api/grades/assign.php` | `POST` | `docente`, `admin` | `{ submission_id, nota, retroalimentacion }` | Registra o actualiza la nota manual de una entrega y notifica al estudiante. |
+| `list.php` | `GET` | `docente`, `admin` | `?actividad_id`, `?paralelo_id`, `?anio_lectivo_id` | Entregas con estudiante, paralelo, respuesta, archivo y nota. Docente: solo sus actividades. En años archivados el paralelo se toma de `historial_paralelos`. |
+| `assign.php` | `POST` | `docente` | `{ submission_id, nota, retroalimentacion }` | Registra o actualiza la nota manual y notifica al estudiante. `409` si el año está archivado. |
+| `student.php` | `GET` | `estudiante` | — | Boleta de calificaciones del estudiante. |
+| `export.php` | `GET` | `docente`, `admin` | `?format=excel\|csv\|word`, `?actividad_id`, `?tipo`, `?estado`, `?search`, `?date_from`, `?date_to` | Descarga del reporte de calificaciones. |
+| `download_file.php` | `POST` | `docente`, `admin` | `{ filename, ... }` (datos en base64) | Devuelve el archivo generado en el navegador con el nombre y tipo correctos para forzar su descarga. |
 
-### 3.4 Módulo de Notificaciones y Usuarios (`/api/notifications/`, `/api/users/`)
+### 3.4 Usuarios (`/api/users/`) — solo Admin
 
-- **`/api/notifications/list.php` (GET):** Retorna las notificaciones recientes del usuario ordenadas cronológicamente.
-- **`/api/notifications/read.php` (POST):** Marca una o todas las notificaciones como leídas.
-- **`/api/notifications/broadcast.php` (POST - Admin):** Emite comunicados masivos dirigidos a roles específicos o a todos los usuarios.
-- **`/api/users/list.php`, `create.php`, `update.php`, `delete.php` (Admin):** CRUD completo para la gestión de cuentas del plantel.
-
----
-
-## 4. Esquema de Base de Datos Relacional (`sql/schema.sql`)
-
-La base de datos `lengua_literatura_9no` consta de 7 tablas normalizadas en Tercera Forma Normal (3NF):
-
-```sql
--- 1. Usuarios del sistema
-CREATE TABLE users (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    nombre VARCHAR(100) NOT NULL,
-    apellido VARCHAR(100) NOT NULL,
-    email VARCHAR(150) NOT NULL UNIQUE,
-    password VARCHAR(255) NOT NULL,
-    rol ENUM('admin', 'docente', 'estudiante') NOT NULL,
-    activo BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- 2. Actividades pedagógicas
-CREATE TABLE activities (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    docente_id INT NOT NULL,
-    titulo VARCHAR(200) NOT NULL,
-    descripcion TEXT NOT NULL,
-    tipo ENUM('archivo', 'quiz', 'mixta') DEFAULT 'archivo',
-    fecha_inicio DATETIME NOT NULL,
-    fecha_limite DATETIME NOT NULL,
-    nota_maxima DECIMAL(5,2) DEFAULT 10.00,
-    activa BOOLEAN DEFAULT TRUE,
-    FOREIGN KEY (docente_id) REFERENCES users(id) ON DELETE CASCADE
-);
-
--- 3. Plantillas de Quizzes de opción múltiple
-CREATE TABLE quiz_templates (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    activity_id INT NOT NULL,
-    preguntas JSON NOT NULL, -- Array de {question, options[4], answer, explanation}
-    FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE CASCADE
-);
-
--- 4. Entregas de estudiantes
-CREATE TABLE submissions (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    activity_id INT NOT NULL,
-    estudiante_id INT NOT NULL,
-    respuesta_texto TEXT,
-    archivo_url VARCHAR(255),
-    quiz_respuestas JSON, -- Diccionario {preguntaIndex: opcionElegida}
-    quiz_score DECIMAL(5,2),
-    estado ENUM('entregada', 'calificada', 'retrasada') DEFAULT 'entregada',
-    fecha_entrega TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE CASCADE,
-    FOREIGN KEY (estudiante_id) REFERENCES users(id) ON DELETE CASCADE
-);
-
--- 5. Calificaciones y Rúbricas
-CREATE TABLE grades (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    submission_id INT NOT NULL UNIQUE,
-    docente_id INT NOT NULL,
-    nota DECIMAL(5,2) NOT NULL,
-    retroalimentacion TEXT,
-    fecha_calificacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (submission_id) REFERENCES submissions(id) ON DELETE CASCADE,
-    FOREIGN KEY (docente_id) REFERENCES users(id) ON DELETE CASCADE
-);
-
--- 6. Notificaciones en tiempo real
-CREATE TABLE notifications (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    user_id INT NOT NULL,
-    tipo VARCHAR(50) NOT NULL,
-    titulo VARCHAR(150) NOT NULL,
-    mensaje TEXT NOT NULL,
-    url VARCHAR(255),
-    leida BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-);
-
--- 7. Registro de Auditoría
-CREATE TABLE audit_logs (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    user_id INT,
-    accion VARCHAR(100) NOT NULL,
-    tabla_afectada VARCHAR(50),
-    registro_id INT,
-    ip VARCHAR(45),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-```
-
----
-
-## 5. Módulos JavaScript de Gestión en el Cliente (`/js/modules/`)
-
-1. **`auth.js` (`Auth`):**
-   - Métodos: `login(email, password)`, `logout()`, `checkSession()`, `requireRole(roles)`.
-   - Controla la protección de rutas en el cliente redirigiendo automáticamente a `login.html` si no hay sesión válida o si el rol no coincide.
-2. **`activitiesManager.js` (`ActivitiesManager`):**
-   - Administra el panel docente: listado con paginación, filtros de estado, modal de creación/edición.
-   - **Quiz Builder:** Constructor interactivo de preguntas de opción múltiple, carga de preguntas modelo de 9no grado (`loadSampleQuestions()`), validaciones de integridad y empaquetado JSON.
-3. **`gradesManager.js` (`StudentManager`):**
-   - Administra el panel estudiantil: cálculo y renderizado de métricas en tiempo real (Total, Pendientes, Entregadas, Calificadas).
-   - Filtrado reactivo por pestañas y búsqueda instantánea por texto.
-   - **Quiz Player:** Reproductor inmersivo por pasos (`openQuizPlayer`, `selectQuizOption`, `submitQuiz`) con barra de progreso, pantalla festiva de celebración, cálculo de aciertos y desglose de retroalimentación pedagógica.
-4. **`usersManager.js` (`UsersManager`):**
-   - Administra el CRUD de usuarios en el panel de administración con paginación, filtros de rol y modales de confirmación.
-5. **`notifications.js` (`Notifications`):**
-   - Polling inteligente para actualización del contador en campana (🔔) y renderizado de la bandeja flotante de notificaciones.
-
----
-
-## 6. Plan de Pruebas de Software (Testing Funcional)
-
-| ID | Módulo / Escenario | Acción / Datos de Entrada | Resultado Esperado |
+| Endpoint | Método | Parámetros | Descripción |
 | :--- | :--- | :--- | :--- |
-| **TC-01** | Tema Claro / Oscuro | Clic en `#theme-toggle` | Cambia clase `data-theme`, persiste en `localStorage` y actualiza iconos fluidamente. |
-| **TC-02** | Login con credenciales válidas | `docente@demo.com` / `docente123` | Autenticación 200 OK, inicia sesión en PHP y redirige a `dashboard/docente/index.html`. |
-| **TC-03** | Protección de Rutas | Acceso directo a `dashboard/admin/index.html` sin autenticar | `Auth.requireRole()` intercepta la navegación y redirige a `login.html`. |
-| **TC-04** | Constructor de Quizzes (Docente) | Nueva actividad tipo `quiz`, clic en "Preguntas de Muestra" | Se pre-cargan 4 preguntas de 9no grado con sus opciones, respuesta correcta y explicación. Guarda en `activities` y `quiz_templates`. |
-| **TC-05** | Seguridad en Quizzes | Consulta GET a `api/activities/quiz.php` por un estudiante | Las preguntas se retornan con las opciones pero **sin** los campos `answer` ni `explanation`. |
-| **TC-06** | Resolución y Auto-Calificación de Quiz | Estudiante responde 4 preguntas del Quiz y pulsa "Enviar" | `submit.php` evalúa aciertos, crea submission `calificada`, inserta nota en `grades`, muestra pantalla de celebración (🎉) y desglose pedagógico. |
-| **TC-07** | Organización del Panel Estudiante | Clic en pestaña "⏳ Pendientes" o escribir en el buscador | La lista se filtra reactivamente mostrando solo las actividades aplicables sin recargar la página. |
-| **TC-08** | Notificaciones en Tiempo Real | Al auto-calificar un quiz | Se crea notificación instantánea para el estudiante con su nota y para el docente informándole la entrega. |
+| `list.php` | `GET` | `?rol` | Usuarios con su paralelo (estudiantes) o paralelos (docentes) del año activo. |
+| `create.php` | `POST` | `{ nombre, apellido, email, password, rol, paralelo_id?, paralelos? }` | Crea el usuario. `paralelo_id` para estudiantes; `paralelos[]` para docentes. |
+| `update.php` | `POST` | `{ id, nombre?, apellido?, email?, rol?, activo?, password?, paralelo_id?, paralelos? }` | Edita datos, estado, paralelo(s) o restablece la contraseña. |
+| `delete.php` | `POST` | `{ id }` | Elimina la cuenta (no permite eliminarse a sí mismo). |
+| `import.php` | `POST` | `{ estudiantes[{fila, nombre, apellido, email, password?, paralelo?}], paralelo_id_defecto?, actualizar_existentes, dry_run }` | Importación masiva desde Excel (máx. 500 filas). Cada fila recibe un estado: `nuevo`, `existente`, `omitido` o `error`. Con `dry_run: true` solo valida. La importación real es una transacción y devuelve `credenciales` (incluidas las contraseñas generadas para las filas sin contraseña). |
+
+### 3.5 Paralelos (`/api/paralelos/`)
+
+| Endpoint | Método | Roles | Parámetros | Descripción |
+| :--- | :--- | :--- | :--- | :--- |
+| `list.php` | `GET` | Todos | `?anio_lectivo_id` | Admin: todos, con conteos, docentes y estudiantes. Docente: los suyos. Estudiante: el suyo. |
+| `save.php` | `POST` | `admin` | `{ id?, nombre, descripcion? }` | Crea (sin `id`) o renombra un paralelo del año activo. Nombre único dentro del año. |
+| `delete.php` | `POST` | `admin` | `{ id }` | Elimina el paralelo: sus estudiantes quedan sin paralelo; no se borran actividades, entregas ni notas. |
+| `assign.php` | `POST` | `admin` | `{ paralelo_id, estudiantes?: [ids], docentes?: [ids] }` | Define exactamente quiénes forman el paralelo. |
+
+### 3.6 Años Lectivos (`/api/anios/`)
+
+| Endpoint | Método | Roles | Parámetros | Descripción |
+| :--- | :--- | :--- | :--- | :--- |
+| `list.php` | `GET` | `admin`, `docente` | — | Años lectivos, el activo primero. El admin recibe totales por año. |
+| `save.php` | `POST` | `admin` | `{ id, nombre, regimen, fecha_inicio, fecha_fin }` | Corrige los datos de un año. |
+| `nuevo.php` | `POST` | `admin` | `{ nombre, regimen, fecha_inicio, fecha_fin, paralelos[{nombre, descripcion?}], mantener_docentes, copiar_actividades, desactivar_estudiantes }` | Archiva el año activo, guarda el historial de paralelos, crea el año nuevo con sus paralelos y devuelve un resumen. El año nuevo debe empezar después del actual. |
+
+### 3.7 Notificaciones (`/api/notifications/`)
+
+| Endpoint | Método | Roles | Parámetros | Descripción |
+| :--- | :--- | :--- | :--- | :--- |
+| `list.php` | `GET` | Autenticado | `?limit`, `?all`, `?tipo`, `?unread_only` | Notificaciones del usuario, más recientes primero. |
+| `count.php` | `GET` | Autenticado | — | Número de no leídas (para la campana). |
+| `read.php` | `POST` | Autenticado | `{ id }` o `{ all: true }` | Marca una o todas como leídas. |
+| `broadcast.php` | `POST` | `admin` | `{ titulo, mensaje, destinatarios: todos\|docente\|estudiante, paralelo_id?, enlace? }` | Comunicado masivo; con `paralelo_id` llega solo a los estudiantes y docentes de ese paralelo. |
+
+---
+
+## 4. Esquema de Base de Datos (`sql/schema.sql`)
+
+La base `lengua_literatura_9no` (utf8mb4, InnoDB) tiene **14 tablas**. La definición completa está en [`sql/schema.sql`](../sql/schema.sql); el diagrama ER, en [DIAGRAMAS_UML.md](DIAGRAMAS_UML.md#7-diagrama-entidad-relación-er-de-la-base-de-datos).
+
+| # | Tabla | Propósito | Columnas clave |
+| :--- | :--- | :--- | :--- |
+| 1 | `anios_lectivos` | Años lectivos; solo uno `activo` | `nombre` (único), `regimen` (`sierra`/`costa`), `fecha_inicio`, `fecha_fin`, `estado` (`activo`/`archivado`), `archivado_en` |
+| 2 | `paralelos` | Paralelos de cada año | `anio_lectivo_id` (FK), `nombre`, `descripcion`; único (`anio_lectivo_id`, `nombre`) |
+| 3 | `users` | Cuentas | `email` (único), `password_hash`, `rol` (`admin`/`docente`/`estudiante`), `paralelo_id` (FK, solo estudiantes, año activo), `activo` |
+| 4 | `activities` | Actividades | `docente_id` (FK), `anio_lectivo_id` (FK), `titulo`, `tipo` (`archivo`/`quiz`/`mixta`), `fecha_inicio`, `fecha_limite`, `nota_maxima`, `activa` |
+| 5 | `docente_paralelos` | Docente ↔ paralelos (N:M) | PK (`docente_id`, `paralelo_id`) |
+| 6 | `activity_paralelos` | Actividad ↔ paralelos (N:M) | PK (`activity_id`, `paralelo_id`) |
+| 7 | `historial_paralelos` | Paralelo de cada estudiante en años archivados | PK (`anio_lectivo_id`, `estudiante_id`), `paralelo_id` |
+| 8 | `quiz_templates` | Preguntas del quiz (1:1 con actividad) | `activity_id` (único), `preguntas` JSON `[{question, options[], answer, explanation}]` |
+| 9 | `activity_files` | Archivos adjuntos de actividades | `activity_id`, `nombre_archivo`, `ruta_archivo`, `tipo_mime`, `tamano_bytes` |
+| 10 | `submissions` | Entregas | `activity_id`, `estudiante_id` (único por par), `respuesta_texto`, `archivo_url`, `quiz_respuestas` JSON, `quiz_score`, `estado` (`pendiente`/`entregada`/`calificada`) |
+| 11 | `grades` | Calificaciones (1:1 con entrega) | `submission_id` (único), `docente_id`, `nota`, `retroalimentacion` |
+| 12 | `notifications` | Avisos por usuario | `usuario_id`, `tipo`, `titulo`, `mensaje`, `enlace`, `leida` |
+| 13 | `sessions` | Reservada para sesiones en BD | `id`, `usuario_id`, `payload`, `last_activity` |
+| 14 | `audit_log` | Auditoría y control de intentos de login | `usuario_id`, `accion`, `tabla_afectada`, `registro_id`, `datos_antes`/`datos_despues` JSON, `ip_address` |
+
+**Migraciones para bases existentes** (no borran datos; ejecutar en orden y una sola vez):
+1. `sql/migracion_paralelos.sql`: crea `paralelos`, `docente_paralelos`, `activity_paralelos` y `users.paralelo_id`.
+2. `sql/migracion_anios_lectivos.sql`: crea `anios_lectivos` (año *2026-2027*, Sierra) y `historial_paralelos`, y asigna ese año a los paralelos y actividades existentes. Si se ejecuta dos veces se detiene con *Duplicate entry* sin dañar nada.
+
+---
+
+## 5. Lógica Compartida del Backend (`api/config/session.php`)
+
+| Grupo | Funciones |
+| :--- | :--- |
+| Respuestas y entrada | `jsonResponse()`, `getJsonBody()`, `validateRequired()` |
+| Sesión y roles | `currentUser()` (revalida cuenta, contraseña e inactividad), `requireAuth()`, `requireRole()` |
+| Años lectivos | `activeAnioLectivo()`, `activeAnioId()`, `requireActiveAnio()`, `anioLectivoById()`, `requestedAnioLectivo()`, `validateAnioData()` |
+| Solo lectura | `archivedYearError()`, `requireActivityEditable()`, `requireParaleloEditable()` |
+| Paralelos | `userParaleloInfo()`, `existingParaleloIds()`, `docenteParaleloIds()`, `setDocenteParalelos()`, `validateActivityParalelos()`, `setActivityParalelos()`, `activityVisibleToStudent()`, `notifyStudentsOfActivity()` |
+| Auditoría | `auditLog()` |
+
+Constantes configurables: `SESSION_IDLE_TIMEOUT = 7200`, `LOGIN_MAX_ATTEMPTS = 5`, `LOGIN_LOCKOUT_MINUTES = 15`, `PASSWORD_MIN_LENGTH = 6`.
+
+---
+
+## 6. Módulos JavaScript del Cliente (`/js/modules/`)
+
+| Módulo (global) | Páginas | Responsabilidad |
+| :--- | :--- | :--- |
+| `auth.js` (`Auth`) | Todas las privadas y login | `login()`, `logout()`, `checkSession()`, `requireRole()`, `guard()`, `roleLabel()`. Interceptor de `fetch` que redirige a `login.html?next=...` ante un `401`. |
+| `toast.js` (`Toast`, `ConfirmDialog`) | Todas | `Toast.show(mensaje, tipo)` y `ConfirmDialog.ask({title, message, detail, confirmText, danger})` → `Promise<boolean>`, que reemplaza a `confirm()` y funciona encima de modales de Bootstrap. |
+| `dashboardNav.js` | Paneles | Menú lateral móvil y diálogo **Cambiar contraseña**. |
+| `theme.js` | Todas | Tema claro/oscuro con `localStorage`. |
+| `notifications.js` (`Notifications`) | Paneles | Polling del contador de la campana y bandeja de avisos. |
+| `activitiesManager.js` (`ActivitiesManager`) | Docente y admin → actividades | Listado, filtros, creación/edición, constructor de quizzes (`loadSampleQuestions()`), casillas de paralelos y aviso de solo lectura. |
+| `gradesManager.js` | Estudiante, docente → calificar | Métricas, filtros y **Quiz Player** del estudiante; centro de calificación del docente. |
+| `reportsManager.js` | Docente → reportes | Reportes por año lectivo y paralelo, gráficas y exportación (Excel/CSV/Word). |
+| `usersManager.js` (`UsersManager`) | Admin → usuarios | CRUD de usuarios, filtros por rol y paralelo. |
+| `studentImport.js` (`StudentImport`) | Admin → usuarios | Plantilla `.xlsx` (hojas *Estudiantes*, *Instrucciones*, *Paralelos*), lectura con SheetJS, vista previa validada, importación y descarga de credenciales. |
+| `paralelosManager.js` | Admin → paralelos | Crear, renombrar, eliminar y asignar estudiantes/docentes. |
+| `aniosManager.js` | Admin → años lectivos | Ver años, corregir datos e **iniciar año nuevo** (asistente con paralelos y opciones). |
+| `anioSelector.js` (`AnioSelector`) | Actividades, reportes | `mount(select, {initialId, onChange})` y `query(anio, prefijo)` para consultar años archivados. |
+| `navigation.js`, `modulesModal.js`, `flashcards.js`, `flashcardsRenderer.js`, `essayBuilder.js`, `quizEvaluation.js` | Portal público | Navegación, modales de módulos, flashcards 3D, taller de ensayo y autoevaluación. |
+
+---
+
+## 7. Pruebas
+
+El plan de pruebas y sus resultados están en [DOCUMENTACION_PRUEBAS.md](DOCUMENTACION_PRUEBAS.md) y [RESULTADOS_PRUEBAS.md](RESULTADOS_PRUEBAS.md).

@@ -9,8 +9,10 @@ Este documento contiene la especificación formal y exhaustiva de los casos de u
 | Actor | Tipo | Descripción |
 | :--- | :--- | :--- |
 | **Estudiante de 9.º EGB** | Primario | Usuario principal que interactúa con la plataforma para leer contenidos, redactar borradores de ensayo, interactuar con tarjetas didácticas y realizar cuestionarios de autoevaluación formativa. |
-| **Docente / Tutor de Lengua** | Secundario | Profesional de la educación que utiliza la plataforma como recurso didáctico de apoyo pedagógico en el aula, asignando actividades y verificando el dominio temático de los estudiantes. |
-| **Sistema Frontend (Navegador Web)** | De Soporte | Entorno de ejecución en el cliente encargado de procesar eventos, validar respuestas, almacenar preferencias en `localStorage` y manipular el DOM sin necesidad de un backend remoto. |
+| **Docente / Tutor de Lengua** | Primario | Profesional que crea actividades y quizzes para sus paralelos, califica entregas y consulta reportes. |
+| **Administrador** | Primario | Gestiona usuarios (incluida la importación masiva), paralelos, años lectivos y comunicados institucionales. |
+| **Sistema Frontend (Navegador Web)** | De Soporte | Procesa eventos, valida formularios, guarda preferencias en `localStorage`, lee archivos Excel (SheetJS) y consume la API con `fetch()`. |
+| **Backend PHP + MySQL** | De Soporte | Autentica, autoriza por rol y paralelo, aplica las reglas de negocio (año activo, solo lectura) y persiste los datos. |
 
 ---
 
@@ -29,6 +31,10 @@ Este documento contiene la especificación formal y exhaustiva de los casos de u
 | **CU-09** | Crear y Configurar Quizzes de Opción Múltiple (Panel Docente) | Docente | Alta |
 | **CU-10** | Organizar Actividades, Responder Quiz y Obtener Calificación Automática | Estudiante | Crítica |
 | **CU-11** | Gestionar Cuentas de Usuario y Emitir Comunicados Globales | Administrador | Alta |
+| **CU-12** | Gestionar Paralelos y Asignar Estudiantes y Docentes | Administrador | Alta |
+| **CU-13** | Iniciar un Año Lectivo Nuevo y Archivar el Anterior | Administrador | Alta |
+| **CU-14** | Importar Estudiantes de Forma Masiva desde Excel | Administrador | Alta |
+| **CU-15** | Cambiar la Contraseña Propia | Admin / Docente / Estudiante | Media |
 
 ---
 
@@ -259,9 +265,9 @@ Este documento contiene la especificación formal y exhaustiva de los casos de u
 #### Flujo Principal:
 1. El usuario introduce su correo institucional y su contraseña.
 2. El cliente valida que los campos no estén vacíos y envía una petición `POST` a `/api/auth/login.php`.
-3. El backend busca el usuario por email y valida el hash con `password_verify()`.
-4. Si es correcto, el servidor regenera el ID de sesión, guarda los datos del perfil en `$_SESSION` y responde con `success: true` y el rol del usuario.
-5. El cliente procesa la respuesta y redirige al dashboard asignado:
+3. El backend comprueba que la cuenta no esté bloqueada por intentos fallidos, busca el usuario por email y valida el hash con `password_verify()`.
+4. Si es correcto, el servidor regenera el ID de sesión, guarda los datos del perfil en `$_SESSION`, registra el acceso en `audit_log` y responde con `success: true` y el rol del usuario.
+5. El cliente procesa la respuesta y, si el usuario venía de una página protegida (`login.html?next=...`), lo devuelve a ella; si no, lo redirige al dashboard asignado:
    - Administrador ➔ `/dashboard/admin/index.html`
    - Docente ➔ `/dashboard/docente/index.html`
    - Estudiante ➔ `/dashboard/estudiante/index.html`
@@ -269,6 +275,12 @@ Este documento contiene la especificación formal y exhaustiva de los casos de u
 #### Flujos Alternativos:
 - **FA-08.1: Credenciales inválidas:** El sistema responde HTTP 401 con el mensaje *"Correo o contraseña incorrectos"*; el cliente muestra una alerta visual y no redirige.
 - **FA-08.2: Cuenta desactivada:** Si `activo = 0`, el sistema deniega el acceso informando que la cuenta ha sido suspendida.
+- **FA-08.3: Demasiados intentos fallidos:** Tras 5 intentos fallidos en 15 minutos, el sistema responde HTTP 429 indicando cuántos minutos faltan para volver a intentar.
+- **FA-08.4: Sesión expirada o invalidada:** Si pasan 2 horas sin actividad, si el administrador desactiva la cuenta o si se cambia su contraseña, la siguiente petición devuelve 401 y el cliente lleva al usuario a `login.html?next=<página actual>`.
+
+#### Reglas de Negocio:
+- **RN-08.1:** La cookie de sesión es `HttpOnly`, `SameSite=Lax` y `Secure` bajo HTTPS.
+- **RN-08.2:** Cada petición revalida en la base de datos que la cuenta siga activa y con la misma contraseña.
 
 ---
 
@@ -286,10 +298,14 @@ Este documento contiene la especificación formal y exhaustiva de los casos de u
 3. El docente puede:
    - Pulsar *"✨ Preguntas de Muestra (Lengua 9no)"* para cargar reactivos pedagógicos preconfigurados, o
    - Pulsar *"➕ Añadir Pregunta"* para redactar un reactivo personalizado con 4 alternativas (A, B, C, D), marcando el círculo de la opción correcta y redactando una explicación pedagógica.
-4. El docente asigna la calificación máxima (ej. 10 pts) y la fecha límite de entrega.
+4. El docente asigna la calificación máxima (ej. 10 pts), la fecha límite y marca uno o varios de **sus paralelos**.
 5. El docente guarda la actividad.
 6. El cliente empaqueta el payload JSON y realiza una petición `POST` a `/api/activities/create.php`.
-7. El servidor inserta la actividad en `activities`, las preguntas en `quiz_templates` y notifica a los estudiantes.
+7. El servidor inserta la actividad en `activities` (en el año lectivo activo), las preguntas en `quiz_templates`, los paralelos en `activity_paralelos` y, si la actividad está activa, notifica a los estudiantes de esos paralelos.
+
+#### Flujos Alternativos:
+- **FA-09.1: Sin paralelos:** Si el docente no tiene paralelos asignados en el año activo o no marca ninguno, el sistema rechaza la actividad e indica que debe pedir al administrador que le asigne paralelos.
+- **FA-09.2: Año archivado:** Si el docente consulta un año anterior con el selector de año lectivo, las actividades se muestran en solo lectura y no se pueden editar, pausar ni eliminar (HTTP 409).
 
 ---
 
@@ -298,11 +314,11 @@ Este documento contiene la especificación formal y exhaustiva de los casos de u
 - **Identificador:** CU-10
 - **Nombre:** Resolución de Cuestionario Interactivo y Evaluación Inmediata.
 - **Actor Principal:** Estudiante.
-- **Precondiciones:** Estudiante autenticado y actividad de tipo `quiz` activa y no vencida.
+- **Precondiciones:** Estudiante autenticado, asignado a un paralelo, y actividad de tipo `quiz` activa, no vencida, asignada a su paralelo y del año lectivo activo.
 - **Disparador:** El estudiante pulsa *"🚀 Realizar Quiz Dinámico"* en `dashboard/estudiante/actividades.html`.
 
 #### Flujo Principal:
-1. El estudiante utiliza las pestañas de filtro (`⏳ Pendientes`) o el buscador para ubicar la actividad.
+1. El estudiante utiliza las pestañas de filtro (`⏳ Pendientes`) o el buscador para ubicar la actividad (solo ve las de su paralelo).
 2. El estudiante pulsa *"🚀 Realizar Quiz Dinámico"*.
 3. El sistema realiza una petición `GET` a `/api/activities/quiz.php?activity_id=X`, recuperando las preguntas de forma segura (sin las respuestas correctas).
 4. El modal `#quizPlayerModal` se despliega en pantalla completa mostrando la barra de progreso y la primera pregunta.
@@ -324,9 +340,110 @@ Este documento contiene la especificación formal y exhaustiva de los casos de u
 
 #### Flujo Principal:
 1. El administrador accede a `dashboard/admin/usuarios.html`.
-2. Puede registrar nuevos docentes o estudiantes, modificar nombres, actualizar correos o cambiar estados activo/inactivo.
-3. El sistema valida los datos y registra la operación en la tabla de auditoría `audit_logs`.
-4. El administrador accede a `dashboard/admin/notificaciones.html` y redacta un comunicado institucional.
-5. Selecciona el público objetivo (Todos, solo docentes o solo estudiantes).
-6. El backend genera registros masivos en la tabla `notifications`, haciéndolos visibles de forma instantánea en la campana de notificaciones de los destinatarios.
+2. Puede registrar nuevos docentes o estudiantes, modificar nombres, actualizar correos, restablecer contraseñas, cambiar estados activo/inactivo y asignar el paralelo (estudiante) o los paralelos (docente). La tabla se puede filtrar por rol y por paralelo.
+3. Antes de eliminar o desactivar, el sistema pide confirmación en una ventana propia (`ConfirmDialog`).
+4. El sistema valida los datos y registra la operación en la tabla de auditoría `audit_log`.
+5. El administrador accede a `dashboard/admin/notificaciones.html` y redacta un comunicado institucional.
+6. Selecciona el público objetivo (Todos, solo docentes o solo estudiantes) y, opcionalmente, un paralelo.
+7. El backend genera registros masivos en la tabla `notifications`, haciéndolos visibles de forma instantánea en la campana de notificaciones de los destinatarios.
 
+#### Flujos Alternativos:
+- **FA-11.1: Eliminarse a sí mismo:** El administrador no puede eliminar su propia cuenta (HTTP 403).
+
+---
+
+### CU-12: Gestionar Paralelos y Asignar Estudiantes y Docentes
+
+- **Identificador:** CU-12
+- **Actor Principal:** Administrador.
+- **Precondiciones:** Sesión activa con rol `admin` y un año lectivo activo.
+- **Disparador:** El administrador abre `dashboard/admin/paralelos.html`.
+
+#### Flujo Principal:
+1. El sistema muestra los paralelos del año activo con su número de estudiantes y sus docentes.
+2. El administrador crea un paralelo (ej. *9no C*) indicando nombre y descripción opcional (`POST /api/paralelos/save.php`).
+3. El administrador abre **Asignar** en un paralelo y marca los estudiantes y docentes que lo forman.
+4. El sistema guarda la asignación (`POST /api/paralelos/assign.php`): los estudiantes marcados pasan a este paralelo (si estaban en otro, se cambian) y los desmarcados quedan sin paralelo; los docentes quedan exactamente como se marcaron, sin afectar sus otros paralelos.
+5. Los estudiantes empiezan a ver las actividades asignadas a su nuevo paralelo.
+
+#### Flujos Alternativos:
+- **FA-12.1: Nombre repetido:** Si ya existe un paralelo con ese nombre en el año, el sistema responde 409.
+- **FA-12.2: Eliminar paralelo:** Tras confirmar, el paralelo se elimina; sus estudiantes quedan sin paralelo y el sistema avisa cuántas actividades quedaron sin ningún paralelo, para reasignarlas. No se borran actividades, entregas ni notas.
+- **FA-12.3: Año archivado:** Los paralelos de años archivados se consultan pero no se modifican (409).
+
+#### Reglas de Negocio:
+- **RN-12.1:** Un estudiante pertenece a un solo paralelo; un docente puede tener varios.
+- **RN-12.2:** El nombre del paralelo es único dentro de cada año lectivo.
+
+---
+
+### CU-13: Iniciar un Año Lectivo Nuevo y Archivar el Anterior
+
+- **Identificador:** CU-13
+- **Actor Principal:** Administrador.
+- **Precondiciones:** Sesión activa con rol `admin`.
+- **Disparador:** El administrador pulsa **Iniciar año nuevo** en `dashboard/admin/anios.html`.
+
+#### Flujo Principal:
+1. El sistema muestra los años lectivos (el activo primero) con sus totales.
+2. El administrador indica nombre (ej. *2027-2028*), régimen (Sierra-Amazonía o Costa-Galápagos) y fechas; el sistema sugiere fechas según el régimen.
+3. El administrador escribe los paralelos del año nuevo (por defecto, los mismos nombres del año actual).
+4. Elige las opciones: mantener a los docentes en los paralelos con el mismo nombre, copiar las actividades como borradores y/o desactivar las cuentas de los estudiantes del año que termina.
+5. El sistema pide confirmación explicando que el año actual quedará en solo lectura.
+6. El backend (`POST /api/anios/nuevo.php`), en una transacción: archiva el año activo, guarda en `historial_paralelos` el paralelo de cada estudiante, deja a los estudiantes sin paralelo, crea el año nuevo y sus paralelos y aplica las opciones elegidas.
+7. El sistema muestra un resumen (estudiantes archivados, docentes mantenidos, actividades copiadas) y recuerda asignar a los estudiantes a los nuevos paralelos (CU-12 o CU-14).
+
+#### Flujos Alternativos:
+- **FA-13.1: Fechas inválidas:** Si el año nuevo no empieza después del actual o la fecha de fin es anterior a la de inicio, el sistema rechaza la operación (400).
+- **FA-13.2: Corregir datos:** El administrador puede editar el nombre, régimen o fechas de un año sin archivarlo (`POST /api/anios/save.php`).
+- **FA-13.3: Consultar años anteriores:** Docentes y administradores eligen un año archivado en el selector de año de *Actividades* o *Reportes* y ven sus datos en solo lectura.
+
+#### Reglas de Negocio:
+- **RN-13.1:** Solo puede haber un año lectivo activo.
+- **RN-13.2:** Los datos de un año archivado no se modifican (HTTP 409 en cualquier escritura).
+
+---
+
+### CU-14: Importar Estudiantes de Forma Masiva desde Excel
+
+- **Identificador:** CU-14
+- **Actor Principal:** Administrador.
+- **Precondiciones:** Sesión activa con rol `admin`; recomendable tener creados los paralelos del año activo.
+- **Disparador:** El administrador pulsa **Importar desde Excel** en `dashboard/admin/usuarios.html`.
+
+#### Flujo Principal:
+1. El administrador descarga la plantilla `.xlsx`, que incluye las hojas *Estudiantes* (columnas `Nombres *`, `Apellidos *`, `Correo electrónico *`, `Contraseña (opcional)`, `Paralelo (opcional)`), *Instrucciones* y *Paralelos* (los del año activo).
+2. Llena la plantilla y la sube (también acepta `.xls` y `.csv`). El navegador lee el archivo con SheetJS.
+3. Elige un paralelo por defecto para las filas sin paralelo y si desea actualizar a los estudiantes que ya existen.
+4. El sistema envía las filas con `dry_run: true` a `/api/users/import.php` y muestra la vista previa: cada fila marcada como **nueva**, **existente**, **omitida** o **con error** (con el motivo), con filtros por estado.
+5. El administrador confirma la importación; el backend la realiza en una sola transacción y, al terminar, registra `import_students` en la auditoría.
+6. El sistema muestra el resumen y descarga un Excel de **credenciales** con el usuario y la contraseña de cada estudiante creado (incluidas las contraseñas generadas automáticamente).
+
+#### Flujos Alternativos:
+- **FA-14.1: Archivo sin los títulos esperados:** El sistema indica que no encontró las columnas *Nombres*, *Apellidos* y *Correo* y sugiere usar la plantilla.
+- **FA-14.2: Errores en filas:** Correos inválidos o repetidos, contraseñas de menos de 6 caracteres o paralelos inexistentes se marcan como error; esas filas no se importan y el resto sí.
+- **FA-14.3: Correo ya registrado:** Si el correo es de un docente o administrador, la fila se marca con error. Si es de un estudiante, la fila se omite, o bien, si se eligió actualizar a los existentes, se le asigna el paralelo y se reactiva su cuenta (su nombre y contraseña no cambian).
+- **FA-14.4: Cerrar sin descargar credenciales:** El sistema pide confirmación antes de cerrar, porque las contraseñas generadas no se pueden volver a ver.
+
+#### Reglas de Negocio:
+- **RN-14.1:** Máximo 500 filas por archivo.
+- **RN-14.2:** Si se deja vacía la contraseña, se genera una legible (ej. `Rfwnte866`).
+
+---
+
+### CU-15: Cambiar la Contraseña Propia
+
+- **Identificador:** CU-15
+- **Actor Principal:** Administrador, Docente o Estudiante.
+- **Precondiciones:** Sesión activa.
+- **Disparador:** El usuario elige **Cambiar contraseña** en el menú de su panel.
+
+#### Flujo Principal:
+1. El sistema abre un diálogo con los campos contraseña actual, nueva contraseña y confirmación.
+2. El cliente valida que la nueva tenga al menos 6 caracteres y que la confirmación coincida.
+3. El cliente envía `POST /api/auth/change_password.php` con `{ current_password, new_password }`.
+4. El backend verifica la contraseña actual, guarda el nuevo hash y lo registra en la auditoría.
+5. El sistema confirma el cambio; la sesión actual sigue abierta y cualquier otra sesión de esa cuenta queda invalidada.
+
+#### Flujos Alternativos:
+- **FA-15.1: Contraseña actual incorrecta:** El sistema rechaza el cambio e informa el error.
